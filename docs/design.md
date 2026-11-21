@@ -137,7 +137,7 @@ Web と違って、対象が常に編集される。SideComments（同様のプ�
 Obsidian の PDF ビューア（PDF.js が元）に手を入れる。ノートへの註の仕組み（註ノート・サイドバー・カード・推定と再配置）をそのまま使い、対象のファイルを `.pdf` に広げた。PDF++（MIT）のやり方を参考にしたが、コードには依存しない。
 
 - **文字列**（`core/pdf-text.ts`）: ページごとに `getTextContent({ includeMarkedContent: true, disableNormalization: true })` の項目をつなぎ（`hasEOL` の後に改行）、ページの間を空行で区切って PDF 全体の文字列にする。正規化しないのは、ビューアの文字の層と同じ文字列にするため。ファイルの更新日時ごとに取り出した結果を覚えておく
-- **記録**: TextQuoteSelector・TextPositionSelector（PDF 全体の文字列で）と PageSelector（`index` は 0 から、`label` はページの表示名）。Hypothesis が PDF で記録するのと同じ組み合わせ。位置探しはノートと同じ `anchorQuote`。位置の記録がなければページの先頭を手がかりにする。PDF は書き換わらないので、編集の追跡と書き戻しはない
+- **記録**: TextQuoteSelector・TextPositionSelector（PDF 全体の文字列で）と PageSelector（`index` は 0 から、`label` はページの表示名）。Hypothesis が PDF で記録するのと同じ組み合わせ。位置探しはノートと同じ `anchorQuote`。位置の記録がなければページの先頭を手がかりにする。確かな位置で見つからなければ、NFKC で正規化して空白を除いた文字列でも探す（Hypothesis など他で記録した引用は、行末の改行や空白の入り方、康熙部首「⼤」と「大」のような互換文字が違うため）。PDF は書き換わらないので、編集の追跡と書き戻しはない
 - **触る内部**: `view.viewer.child.pdfViewer` の `eventBus`（`pagesloaded`・`textlayerrendered`）と `pdfViewer`（`pdfDocument`・`getPageView`・`scrollPageIntoView`）、ページの文字の層の要素（`textDivs`。取れなければ文字の層の span から拾う）だけ。Obsidian の内部の関数は書き換えない
 - **文字の層との対応**: 文字の層の要素の文字（行末の `<br>` は改行）をつないだ文字列を、ページの文字列と突き合わせる。同じなら素通し、違えば `align` で対応づける。文字の層の番号（`data-idx`）の数え方が版で変わっても影響を受けない
 - **描画**: ページの上に層を置き、ハイライトの範囲の矩形（同じ行はまとめる）を、層に対する割合で置く（PDF++ と同じ方式。拡大縮小に追従し、ページが描き直されたら `textlayerrendered` で描き直す）。色はハイライトのスタイル設定のクラス、乗算（ダークテーマでは screen）で重ねる。層は文字の層より下で、選択の邪魔をしない。クリックは座標で判定する

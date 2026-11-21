@@ -30,6 +30,37 @@ describe('PdfTextModel', () => {
     expect(m.selectors(8, 10)).toContainEqual({ type: 'PageSelector', index: 1, label: 'ii' });
   });
 
+  it('改行・空白の入り方が違う引用（Hypothesis で記録したもの）も、確かな位置として探せる', () => {
+    const page = pageText([
+      { str: 'の一種である [1, 2, 3]．高次元の観測データセットに対し，', hasEOL: true },
+      { str: 'SOM はデータ分布の位相的構造を保存しつつ低次元空間へ写像する．特に 2 次元空間へ', hasEOL: true },
+      { str: '写像する場合はデータ分布が地図 (topographic map)' },
+    ]);
+    const m = new PdfTextModel(['前のページ', page], [null, '5']);
+    const r = m.anchor([
+      {
+        type: 'TextQuoteSelector',
+        exact: '高次元の観測データセットに対し，SOM はデータ分布の位相的構造を保存しつつ低次元空間へ写像する',
+        prefix: 'rving mapping) の一種である [1, 2, 3]．',
+        suffix: '．特に 2 次元空間へ写像する場合はデータ分布が地図 (topo',
+      },
+      { type: 'PageSelector', index: 1, label: '5' },
+      { type: 'TextPositionSelector', start: 1534, end: 1582 },
+    ]);
+    expect(r?.status).toBe('ok');
+    if (r?.status !== 'ok') return;
+    expect(r.exact).toBe('高次元の観測データセットに対し，\nSOM はデータ分布の位相的構造を保存しつつ低次元空間へ写像する');
+    expect(m.text.slice(r.start, r.end)).toBe(r.exact);
+  });
+
+  it('互換文字（康熙部首など）の違いも無視して探す', () => {
+    const m = new PdfTextModel([pageText([{ str: 'より⼩さな単位（例：名詞句）はより⼤きな', hasEOL: true }, { str: '単位の中にネストされている。' }])]);
+    const r = m.anchor([{ type: 'TextQuoteSelector', exact: 'より小さな単位(例:名詞句)はより大きな単位の中に', prefix: '', suffix: 'ネスト' }]);
+    expect(r?.status).toBe('ok');
+    if (r?.status !== 'ok') return;
+    expect(r.exact).toBe('より⼩さな単位（例：名詞句）はより⼤きな\n単位の中に');
+  });
+
   it('実際の PDF から文字列を取り出し、記録した位置を探し直せる', async () => {
     const m = await modelOf(
       makePdf([

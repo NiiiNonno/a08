@@ -485,7 +485,9 @@ export class LocalAnnotations {
       updateAnnotations(content, a => {
         const u = updates.get(a.id);
         if (!u) return null;
-        const others = a.selector.filter(s => s.type !== 'TextQuoteSelector' && s.type !== 'TextPositionSelector');
+        // 新しい記録にある種類（PDF では PageSelector も）は置き換える
+        const types = new Set(['TextQuoteSelector', 'TextPositionSelector', ...u.selector.map(s => s.type)]);
+        const others = a.selector.filter(s => !types.has(s.type));
         return { ...a, selector: [...u.selector, ...others], ...(u.original != null ? { original: u.original } : {}) };
       }).text,
     );

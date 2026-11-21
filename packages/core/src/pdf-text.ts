@@ -10,7 +10,7 @@
  *   getTextContent は { disableNormalization: true } で呼ぶ）
  */
 import type { PageSelector, Selector } from './types.ts';
-import { anchorQuote, quoteAnchorOf, selectorsForRange, type AnchorResult } from './anchor.ts';
+import { anchorQuote, quoteAnchorOf, selectorsForRange, type AnchorResult, type QuoteAnchor } from './anchor.ts';
 
 /** getTextContent() の項目（文字のない marked content も来る） */
 export type PdfTextItem = { str?: string; hasEOL?: boolean };
@@ -87,6 +87,68 @@ export class PdfTextModel {
       const p = selector.find((s): s is PageSelector => s.type === 'PageSelector');
       if (p && p.index >= 0 && p.index < this.starts.length) q.start = this.starts[p.index];
     }
-    return anchorQuote(this.text, q);
+    const first = anchorQuote(this.text, q);
+    if (first.status === 'ok') return first;
+    // 他のシステム（Hypothesis など）で記録した引用は、行末の改行や空白の入り方が違う。
+    // 空白を除いた文字列でも探し、見つかれば元の文字列の範囲に戻す
+    const loose = this.looseAnchor(q);
+    if (loose?.status === 'ok') return loose;
+    if (first.status === 'changed') return first;
+    return loose?.status === 'changed' ? loose : first;
   }
+
+  private squeezed: { text: string; starts: number[]; ends: number[] } | null = null;
+
+  /**
+   * 照合用の文字列: 互換文字を NFKC で正規化し（康熙部首の「⼤」→「大」、全角英数→半角など。
+   * Hypothesis は PDF.js の正規化した文字で記録する）、空白を除く。
+   * starts / ends は各文字の元の文字列での範囲
+   */
+  private squeeze(): { text: string; starts: number[]; ends: number[] } {
+    if (!this.squeezed) {
+      let text = '';
+      const starts: number[] = [];
+      const ends: number[] = [];
+      let i = 0;
+      for (const c of this.text) {
+        for (const n of looseForm(c)) {
+          text += n;
+          starts.push(i);
+          ends.push(i + c.length);
+        }
+        i += c.length;
+      }
+      this.squeezed = { text, starts, ends };
+    }
+    return this.squeezed;
+  }
+
+  private looseAnchor(q: QuoteAnchor): AnchorResult | null {
+    const exact = looseForm(q.exact);
+    if (!exact) return null;
+    const { text, starts, ends } = this.squeeze();
+    let start: number | undefined;
+    if (q.start != null) {
+      // 元の位置 → 照合用の文字列での位置（starts は昇順）
+      let lo = 0;
+      let hi = starts.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (starts[mid] < q.start) lo = mid + 1;
+        else hi = mid;
+      }
+      start = lo;
+    }
+    const r = anchorQuote(text, { exact, prefix: looseForm(q.prefix), suffix: looseForm(q.suffix), start });
+    if (r.status === 'orphan') return r;
+    if (r.end <= r.start) return null;
+    const s = starts[r.start];
+    const e = ends[r.end - 1];
+    return { status: r.status, start: s, end: e, exact: this.text.slice(s, e) };
+  }
+}
+
+/** 照合用の形（NFKC で正規化し、空白を除く） */
+function looseForm(s: string | undefined): string {
+  return (s ?? '').normalize('NFKC').replace(/\s+/g, '');
 }
