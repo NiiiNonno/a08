@@ -206,7 +206,7 @@ test('照: ハイライトとブロック ID が保存され、リンクがコ�
   await selectText(page, 'approximate matching');
   await expect(page.locator('obsidiannot-ui .adder')).toBeVisible();
   const ab = (await page.locator('obsidiannot-ui .adder').boundingBox())!;
-  await page.screenshot({ path: 'e2e/screenshots/adder.png', clip: { x: ab.x - 260, y: ab.y - 80, width: 420, height: ab.height + 100 } });
+  await page.screenshot({ path: 'test-results/screenshots/adder.png', clip: { x: ab.x - 260, y: ab.y - 80, width: 420, height: ab.height + 100 } });
   await page.locator('obsidiannot-ui .b-shou').click();
   await expect.poll(() => highlightState(page)).toMatchObject({ 'obsidiannot-default': ['approximate matching'] });
 
@@ -338,7 +338,7 @@ test('ハイライトをクリックするとサイドパネルの該当カー�
   await panel.locator('.obsidiannot-card', { hasText: 'approximate matching' }).click();
   await expect.poll(async () => (await highlightState(page))['obsidiannot-focus']).toEqual(['approximate matching']);
 
-  await panel.screenshot({ path: 'e2e/screenshots/sidepanel-view.png' });
+  await panel.screenshot({ path: 'test-results/screenshots/sidepanel-view.png' });
   await page.close();
   await panel.close();
 });
@@ -381,9 +381,9 @@ test('サイドパネルで編集すると vault のノートに保存される'
     })
     .toEqual([true, true]);
 
-  await panel.screenshot({ path: 'e2e/screenshots/sidepanel-edit.png' });
+  await panel.screenshot({ path: 'test-results/screenshots/sidepanel-edit.png' });
   await page.bringToFront();
-  await page.screenshot({ path: 'e2e/screenshots/page-highlights.png' });
+  await page.screenshot({ path: 'test-results/screenshots/page-highlights.png' });
   await panel.locator('#b-mode').click();
   await page.close();
   await panel.close();

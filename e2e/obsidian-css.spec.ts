@@ -203,7 +203,7 @@ test('実際の Obsidian の CSS でも、本文・カード・コールアウ�
   // ヘッダーのボタンが隠れず押せる
   await expect(panel.locator('#b-obsidian')).toBeEnabled();
 
-  await panel.screenshot({ path: 'e2e/screenshots/sidepanel-obsidian-css.png' });
+  await panel.screenshot({ path: 'test-results/screenshots/sidepanel-obsidian-css.png' });
 
   // 編集モード: 閲覧表示は隠れ、エディタが上から始まる。アイコンは book-open
   await panel.locator('#b-mode').click();
