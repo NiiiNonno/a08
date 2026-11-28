@@ -68,6 +68,21 @@
 .obsidiannot-card .obsidiannot-tag {
   color: var(--tag-color);
 }
+/* ブロック参照で埋め込んだカードは、それだけで一つの塊なので上を空けない */
+.obsidiannot-card-host.is-block-embed .obsidiannot-card {
+  margin: 0;
+}
+/* 別のノートに埋め込んだカードの下に補う註本文 */
+.obsidiannot-embed-comment {
+  margin: 0.4em 0 0;
+  padding-inline-start: calc(4px + 0.8em);
+}
+.obsidiannot-embed-comment > :first-child {
+  margin-top: 0;
+}
+.obsidiannot-embed-comment > :last-child {
+  margin-bottom: 0;
+}
 .obsidiannot-card-error {
   color: var(--text-error);
 }

@@ -1,6 +1,7 @@
 import {
   Component,
   FileSystemAdapter,
+  MarkdownRenderChild,
   MarkdownRenderer,
   MarkdownView,
   Notice,
@@ -12,6 +13,7 @@ import {
   normalizePath,
   setIcon,
   type App,
+  type MarkdownPostProcessorContext,
 } from 'obsidian';
 import {
   ANNOTATION_LANG,
@@ -30,7 +32,7 @@ import {
 } from '@a08/core';
 import { AnnotationServer, NoteService, contentVersion } from '@a08/server';
 import { ObsidianVault } from './obsidian-vault.ts';
-import { isLocalSource, renderCard, renderStylesPreview, restyleCards } from './card.ts';
+import { applyCardTags, isLocalSource, renderCard, renderStylesPreview, restyleCards } from './card.ts';
 import { collectAppearance } from './appearance.ts';
 import { LocalAnnotations } from './local/manager.ts';
 import { LocalPanel } from './local/panel.ts';
@@ -122,6 +124,8 @@ export default class ObsidiannotPlugin extends Plugin {
   private statusEl: HTMLElement | null = null;
   /** render() 中のノート本文（コードブロック処理からタグを引くため） */
   private renderTexts = new Map<string, string>();
+  /** 埋め込まれたカードを描き直す関数（註ノートのパスごと） */
+  private embedRefreshers = new Map<string, Set<() => void>>();
   private serverError: string | null = null;
   private appearanceCache: Appearance | null = null;
   local!: LocalAnnotations;
@@ -151,6 +155,7 @@ export default class ObsidiannotPlugin extends Plugin {
           if (isLocalSource(a.source)) this.local.decorateCard(card, ctx.sourcePath, String(a.id));
         },
       });
+      this.enrichEmbed(el, ctx);
     });
 
     this.statusEl = this.addStatusBarItem();
@@ -287,6 +292,7 @@ export default class ObsidiannotPlugin extends Plugin {
         if (this.service.isNotePath(file.path)) {
           local.invalidateLinks();
           void this.localPanel.notesChanged();
+          this.refreshEmbeds(file.path);
         }
       }),
     );
@@ -328,6 +334,66 @@ export default class ObsidiannotPlugin extends Plugin {
     this.stylesError = error;
     this.localStyleEl ??= document.head.createEl('style', { attr: { id: 'obsidiannot-local-styles' } });
     this.localStyleEl.textContent = buildLocalCss(config);
+  }
+
+  /**
+   * 別のノートに ![[註ノート^id]] で埋め込まれたカード（ホバーのプレビューも）に、タグの色と註本文を補う。
+   * ブロック参照の埋め込みは ^id の付いたカード（コードブロック）しか含まず、
+   * 註本文もタグも見えないため。ノート全体の埋め込みでは註本文はもう見えているので何もしない。
+   * 註ノートが変わっても、Obsidian はカードが変わらない限り埋め込みを描き直さないので、自分で描き直す。
+   */
+  private enrichEmbed(el: HTMLElement, ctx: MarkdownPostProcessorContext) {
+    const path = ctx.sourcePath;
+    let comp: Component | null = null;
+    const life = new MarkdownRenderChild(el);
+    ctx.addChild(life);
+
+    let seq = 0;
+    const fill = async () => {
+      // 続けて書き換えられたときは、最後の描き直しだけを残す
+      const mine = ++seq;
+      const card = el.querySelector<HTMLElement>('.obsidiannot-card[data-annotation-id]');
+      const file = this.app.vault.getAbstractFileByPath(path);
+      if (!card || !(file instanceof TFile)) return;
+      const text = await this.app.vault.cachedRead(file);
+      if (mine !== seq) return;
+      const a = parseNote(text).annotations.find(x => x.id === card.dataset.annotationId);
+      applyCardTags(card, a?.tags ?? [], this.styles, document.body.classList.contains('theme-dark'));
+      comp?.unload();
+      comp = null;
+      el.querySelector('.obsidiannot-embed-comment')?.remove();
+      if (!a?.comment.trim()) return;
+      const box = el.createDiv({ cls: 'obsidiannot-embed-comment markdown-rendered' });
+      comp = new Component();
+      comp.load();
+      await MarkdownRenderer.render(this.app, a.comment, box, path, comp);
+    };
+
+    let tries = 0;
+    const start = () => {
+      // 埋め込みかどうかは、要素が DOM に付いてから分かる
+      if (!el.isConnected) {
+        if (++tries < 60) window.requestAnimationFrame(start);
+        return;
+      }
+      if (!isBlockEmbed(el)) return;
+      el.addClass('is-block-embed');
+      const set = this.embedRefreshers.get(path) ?? new Set<() => void>();
+      this.embedRefreshers.set(path, set);
+      const refresh = () => void fill();
+      set.add(refresh);
+      life.register(() => {
+        set.delete(refresh);
+        comp?.unload();
+      });
+      void fill();
+    };
+    start();
+  }
+
+  /** 註ノートが変わったとき、それを埋め込んでいるカードを描き直す */
+  private refreshEmbeds(path: string) {
+    for (const refresh of this.embedRefreshers.get(path) ?? []) refresh();
   }
 
   /** 註ノートを開いているビューのカードの色・タグを、ノートの本文に合わせる */
@@ -710,4 +776,20 @@ class ObsidiannotSettingTab extends PluginSettingTab {
       }),
     );
   }
+}
+
+/**
+ * カードが、ブロック参照（^id）で埋め込まれた・プレビューされたものか。
+ * ![[…]] の埋め込みはリンク先に #^ があるかで分かる。ホバーのプレビューにはリンク先が残らないので、
+ * カードの後ろに続くブロック（＝註本文）が描かれていないことで見分ける。
+ */
+function isBlockEmbed(el: HTMLElement): boolean {
+  const embed = el.closest('.internal-embed');
+  if (embed) return (embed.getAttribute('src') ?? '').includes('#^');
+  if (!el.closest('.hover-popover')) return false;
+  const section = el.closest('.markdown-preview-sizer > *');
+  let next = section?.nextElementSibling;
+  while (next && (next.matches('.markdown-preview-pusher, .mod-footer, .mod-header') || !next.textContent?.trim()))
+    next = next.nextElementSibling;
+  return !next;
 }
