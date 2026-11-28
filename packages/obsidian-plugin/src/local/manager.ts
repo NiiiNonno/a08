@@ -746,17 +746,38 @@ export class LocalAnnotations {
 
   // ---- 註の作成・移動・再配置 ----
 
-  /** 註（chu）・照（sho）を作る */
-  async create(kind: 'chu' | 'sho', r: SourceRange): Promise<void> {
-    const file = this.app.vault.getAbstractFileByPath(r.path);
-    if (!(file instanceof TFile)) return;
+  /** 対象のノートを指すリンク（註ノートの URI・source になる）と、新しい註ノートの題 */
+  private noteIdentity(path: string): { link: string; title: string } | null {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return null;
     const folder = this.plugin.service.folder;
     const link = `[[${this.app.metadataCache.fileToLinktext(file, folder ? `${folder}/_.md` : '_.md', true)}]]`;
+    // 註ノートが対象と同じ名前だと [[名前]] が註ノート自身を指すので、末尾を付ける
+    return { link, title: `${file.basename}${this.plugin.settings.localSuffix || ' - local'}` };
+  }
+
+  /** 註のない空の註ノートを作る（既にあればそれを返す）。Chrome のサイドパネルの「空のノートを作る」にあたる */
+  async createEmptyNote(path: string): Promise<string | null> {
+    const existing = this.notesFor(path)[0];
+    if (existing) return existing;
+    const id = this.noteIdentity(path);
+    if (!id) return null;
+    const { note } = await this.plugin.service.createNote([id.link], id.title);
+    this.pendingLinks.set(path, note.path);
+    this.invalidateLinks();
+    await this.load(path);
+    return note.path;
+  }
+
+  /** 註（chu）・照（sho）を作る */
+  async create(kind: 'chu' | 'sho', r: SourceRange): Promise<void> {
+    const ident = this.noteIdentity(r.path);
+    if (!ident) return;
+    const { link, title } = ident;
     const notePath = this.notesFor(r.path)[0];
     const res = await this.plugin.service.createAnnotation({
       uris: [link],
-      // 註ノートが対象と同じ名前だと [[名前]] が註ノート自身を指すので、末尾を付ける
-      title: `${file.basename}${this.plugin.settings.localSuffix || ' - local'}`,
+      title,
       source: link,
       selector: this.selectorsFor(r.path, r.text, r.start, r.end),
       ...(notePath ? { path: notePath } : {}),

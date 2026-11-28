@@ -196,6 +196,19 @@
   color: var(--text-faint);
   margin-top: 6px;
 }
+.obsidiannot-local-create {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.obsidiannot-local-create-icon {
+  display: inline-flex;
+}
+.obsidiannot-local-create-icon svg {
+  width: var(--icon-s, 16px);
+  height: var(--icon-s, 16px);
+}
 /* ---- PDF への註 ---- */
 .obsidiannot-pdf-layer {
   position: absolute;

@@ -4,7 +4,7 @@
  * 註ノートがあれば、そのノートを普通の markdown のタブとして開く（閲覧・編集は Obsidian のまま）。
  * なければ「まだ註がありません」の表示にする。本文のハイライトとは独立して動く。
  */
-import { ItemView, MarkdownView, TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, MarkdownView, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { parseNote } from '@a08/core';
 import type ObsidiannotPlugin from '../main.ts';
 import type { LocalAnnotations } from './manager.ts';
@@ -16,6 +16,12 @@ const EDIT_STATE = { mode: 'source', source: false };
 
 class EmptyView extends ItemView {
   target: string | null = null;
+  constructor(
+    leaf: WorkspaceLeaf,
+    private onCreate: (target: string) => void,
+  ) {
+    super(leaf);
+  }
   getViewType() {
     return EMPTY_VIEW;
   }
@@ -44,6 +50,14 @@ class EmptyView extends ItemView {
     if (this.target) {
       el.createDiv({ text: `${this.target.split('/').pop()!.replace(/\.md$/, '')} にはまだ註がありません。` });
       el.createDiv({ cls: 'obsidiannot-local-empty-hint', text: '本文を選ぶと出るボタンから、註・照を付けられます。' });
+      const target = this.target;
+      const create = el.createEl('button', {
+        cls: 'obsidiannot-local-create',
+        attr: { title: 'このノートを対象とする註ノートを作り、編集を始めます' },
+      });
+      setIcon(create.createSpan({ cls: 'obsidiannot-local-create-icon' }), 'file-plus');
+      create.createSpan({ text: '空のノートを作る' });
+      create.addEventListener('click', () => this.onCreate(target));
     } else {
       el.createDiv({ text: 'ノートを開くと、その註がここに表示されます。' });
     }
@@ -64,7 +78,7 @@ export class LocalPanel {
   }
 
   register() {
-    this.plugin.registerView(EMPTY_VIEW, leaf => new EmptyView(leaf));
+    this.plugin.registerView(EMPTY_VIEW, leaf => new EmptyView(leaf, target => void this.createNote(target)));
     this.plugin.addCommand({ id: 'open-local-panel', name: 'サイドバーに註を表示', callback: () => void this.open() });
     this.plugin.addRibbonIcon('message-square-quote', '黒曜伝: サイドバーに註を表示', () => void this.open());
     this.plugin.registerEvent(this.app.workspace.on('active-leaf-change', leaf => void this.onActive(leaf)));
@@ -142,6 +156,31 @@ export class LocalPanel {
   /** 註ノートが作られた・変わったとき */
   async notesChanged() {
     await this.follow();
+  }
+
+  /** 空の註ノートを作り、サイドバーで編集を始める */
+  async createNote(target: string) {
+    let notePath: string | null;
+    try {
+      notePath = await this.local.createEmptyNote(target);
+    } catch (e) {
+      new Notice(`ノートを作れません: ${e instanceof Error ? e.message : e}`);
+      return;
+    }
+    if (!notePath) return;
+    this.target = target;
+    if (!this.alive()) await this.open();
+    if (!this.leaf) return;
+    await this.leaf.setViewState({ type: 'markdown', state: { ...EDIT_STATE, file: notePath }, active: true });
+    this.leaf.setPinned(true);
+    this.markLeaf();
+    this.updateBanner();
+    await this.app.workspace.revealLeaf(this.leaf);
+    const view = this.leaf.view;
+    if (!(view instanceof MarkdownView)) return;
+    const ed = view.editor;
+    ed.setCursor({ line: ed.lastLine(), ch: ed.getLine(ed.lastLine()).length });
+    ed.focus();
   }
 
   /** 新しい註のコメントを書けるよう、サイドバーで註ノートを編集モードにする */
