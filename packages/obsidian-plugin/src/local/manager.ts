@@ -930,8 +930,8 @@ export class LocalAnnotations {
       });
       if (b) {
         setIcon(b, 'link');
-        // "Click to open" の右に置く
-        meta!.querySelector('.obsidiannot-open-hint')?.after(b);
+        // 上の一行の左端に置く
+        meta!.prepend(b);
       }
       b?.addEventListener('mousedown', ev => {
         ev.preventDefault();

@@ -37,9 +37,11 @@ export const FALLBACK_CSS = `
   padding: 6px 10px;
   margin: 1.4em 0 0.35em;
 }
-.obsidiannot-card .obsidiannot-quote { margin: 0; padding: 0; border: none; color: var(--fg); white-space: pre-wrap; }
+.obsidiannot-card .obsidiannot-quote { margin: 0; padding: 0; border: none; color: var(--muted); white-space: pre-wrap; }
 .obsidiannot-card .obsidiannot-context { color: var(--faint); font-size: 0.9em; }
-.obsidiannot-card .obsidiannot-meta { display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 11px; margin-top: 3px; align-items: center; }
+.obsidiannot-card .obsidiannot-meta { display: flex; flex-wrap: nowrap; gap: 8px; color: var(--faint); font-size: 11px; margin-bottom: 2px; align-items: center; overflow: hidden; white-space: nowrap; }
+.obsidiannot-card .obsidiannot-meta > * { flex-shrink: 0; }
+.obsidiannot-card .obsidiannot-meta > .obsidiannot-source { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .obsidiannot-card .obsidiannot-tag { color: var(--tag-color, var(--link)); }
 `;
 

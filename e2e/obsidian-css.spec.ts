@@ -56,8 +56,8 @@ function obsidianLikeRender(content: string): string {
     parts.push(
       `<div class="el-pre"><div class="block-language-obsidiannot obsidiannot-card-host">` +
         `<div class="obsidiannot-card" data-annotation-id="${esc(a.id)}" style="--obsidiannot-accent: rgba(255, 190, 0, 0.55);">` +
+        `<div class="obsidiannot-meta"><span class="obsidiannot-source">127.0.0.1</span></div>` +
         `<blockquote class="obsidiannot-quote"><span class="obsidiannot-exact">${esc(displayQuote(quoteOf(data)))}</span></blockquote>` +
-        `<div class="obsidiannot-meta"><span class="obsidiannot-source">127.0.0.1</span><span class="obsidiannot-open-hint">Click to open in browser</span></div>` +
         `</div></div></div>`,
     );
     if (a.comment) parts.push(`<div class="el-p"><p dir="auto">${esc(a.comment)}</p></div>`);

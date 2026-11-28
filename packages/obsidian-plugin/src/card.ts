@@ -85,6 +85,12 @@ export function renderCard(source: string, el: HTMLElement, ctx: CardContext) {
   card.dataset.annotationId = a.id;
   if (a.source) card.setAttr('title', a.source);
 
+  // 出典・日時・タグなどの副次的な情報は上に一行で（長ければ省略して改行しない）
+  const local = isLocalSource(a.source);
+  const meta = card.createDiv({ cls: 'obsidiannot-meta' });
+  if (a.source) meta.createSpan({ cls: 'obsidiannot-source', text: local ? localName(a.source) : hostOf(a.source) });
+  if (a.created) meta.createSpan({ cls: 'obsidiannot-created', text: formatDate(String(a.created)) });
+
   const q = a.selector.find((s): s is TextQuoteSelector => s.type === 'TextQuoteSelector');
   const quote = card.createEl('blockquote', { cls: 'obsidiannot-quote' });
   if (ctx.showContext && q?.prefix) {
@@ -97,11 +103,6 @@ export function renderCard(source: string, el: HTMLElement, ctx: CardContext) {
     quote.createSpan({ cls: 'obsidiannot-context', text: `${q.suffix.replace(/\s+/g, ' ').slice(0, 24)}…` });
   }
 
-  const local = isLocalSource(a.source);
-  const meta = card.createDiv({ cls: 'obsidiannot-meta' });
-  if (a.source) meta.createSpan({ cls: 'obsidiannot-source', text: local ? localName(a.source) : hostOf(a.source) });
-  if (a.created) meta.createSpan({ cls: 'obsidiannot-created', text: formatDate(String(a.created)) });
-  if (a.source) meta.createSpan({ cls: 'obsidiannot-open-hint', text: local ? 'Click to open' : 'Click to open in browser' });
   applyCardTags(card, tags, ctx.styles, ctx.dark);
 
   // Live Preview ではクリックでソース編集に入るのを止める（編集はブロック右上の </> から）
@@ -130,7 +131,7 @@ export function applyCardTags(card: HTMLElement, tags: string[], styles: StyleCo
   const meta = card.querySelector('.obsidiannot-meta');
   if (!meta) return;
   meta.querySelectorAll('.obsidiannot-tag').forEach(e => e.remove());
-  const before = meta.querySelector('.obsidiannot-original, .obsidiannot-open-hint');
+  const before = meta.querySelector('.obsidiannot-original');
   for (const t of tags) {
     const span = (meta as HTMLElement).createSpan({ cls: 'obsidiannot-tag', text: `#${t}` });
     if (before) meta.insertBefore(span, before);
