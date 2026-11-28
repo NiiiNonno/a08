@@ -1,9 +1,9 @@
 {
-  "id": "obsidiannot",
+  "id": "niiinonno-a08",
   "name": "Obsidiannot",
   "version": "0.2.0",
   "minAppVersion": "1.5.0",
   "description": "Web ページへの註（黒曜伝）を vault の markdown に保存し、Chrome 拡張と連携します。",
-  "author": "a08",
+  "author": "NiiiNonno",
   "isDesktopOnly": true
 }

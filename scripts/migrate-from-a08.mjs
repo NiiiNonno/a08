@@ -100,8 +100,9 @@ if (apply) await rename(oldDir, newDir);
 // 5. プラグインの設定
 const obs = join(root, '.obsidian');
 const plugins = join(obs, 'plugins');
+const PLUGIN_ID = 'niiinonno-a08';
 const oldData = await readJson(join(plugins, 'a08-annotations', 'data.json'));
-const newDataPath = join(plugins, 'obsidiannot', 'data.json');
+const newDataPath = join(plugins, PLUGIN_ID, 'data.json');
 const newData = (await readJson(newDataPath)) ?? {};
 const merged = { ...newData };
 if (oldData?.token && !newData.token) merged.token = oldData.token;
@@ -113,15 +114,15 @@ if (stylesYaml) merged.stylesYaml = stylesYaml;
 if (JSON.stringify(merged) !== JSON.stringify(newData)) {
   say('Obsidiannot プラグインの設定（トークン・ポート・ハイライト設定）を書きます');
   if (apply) {
-    await mkdir(join(plugins, 'obsidiannot'), { recursive: true });
+    await mkdir(join(plugins, PLUGIN_ID), { recursive: true });
     await writeFile(newDataPath, JSON.stringify(merged, null, 2));
   }
 }
 const cpPath = join(obs, 'community-plugins.json');
 const enabled = await readJson(cpPath);
 if (Array.isArray(enabled) && enabled.includes('a08-annotations')) {
-  const next = [...new Set(enabled.map(id => (id === 'a08-annotations' ? 'obsidiannot' : id)))];
-  say('有効なプラグインを a08-annotations から obsidiannot に切り替えます');
+  const next = [...new Set(enabled.map(id => (id === 'a08-annotations' ? PLUGIN_ID : id)))];
+  say(`有効なプラグインを a08-annotations から ${PLUGIN_ID} に切り替えます`);
   if (apply) await writeFile(cpPath, JSON.stringify(next, null, 2));
 }
 
