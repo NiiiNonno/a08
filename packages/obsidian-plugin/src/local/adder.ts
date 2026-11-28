@@ -77,6 +77,8 @@ export class SelectionAdder {
           ev.preventDefault();
           const r = this.current;
           this.hide();
+          // 使い終えた選択は解除する（残すと、続く selectionchange でボタンがまた出る）
+          this.clearSelection();
           if (r) void this.local.create(kind, r);
         });
       };
@@ -90,6 +92,16 @@ export class SelectionAdder {
     const top = rect.bottom + 8 + 36 > window.innerHeight ? rect.top - 8 - 36 : rect.bottom + 8;
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
+  }
+
+  private clearSelection() {
+    const view = this.plugin.app.workspace.getActiveViewOfType(FileView);
+    // 編集表示ではエディタの選択を、選択の終わりにカーソルを置いて外す
+    if (view instanceof MarkdownView && view.getMode() === 'source') {
+      const ed = view.editor;
+      if (ed.somethingSelected()) ed.setCursor(ed.getCursor('to'));
+    }
+    (view?.containerEl.ownerDocument ?? document).getSelection()?.removeAllRanges();
   }
 
   hide() {
