@@ -744,12 +744,9 @@ function onMessage(msg: ContentMessage, _sender: chrome.runtime.MessageSender, s
       openEditor();
       return false;
     case 'hoverAnnotation':
+      // ハイライトを強めるだけで、スクロールはしない（スクロールはカードのクリックで）
       state.hoverId = msg.id;
       paintTransient();
-      if (msg.id) {
-        const anc = state.anchors.get(msg.id);
-        if (anc?.ranges[0] && !visibleRect(anc.ranges[0])) scrollToAnnotation(msg.id, false);
-      }
       return false;
     case 'statusChanged': {
       const st = msg.status as ConnectionStatus;
