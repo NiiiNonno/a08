@@ -415,6 +415,8 @@ async function renderView(force = false) {
   });
   const scroll = mainEl.scrollTop;
   viewEl.innerHTML = clean;
+  // Obsidian 式のツールチップ（aria-label）は Obsidian の中でしか出ないので、サイドパネルの他の部分と同じくブラウザのツールチップにする
+  for (const el of viewEl.querySelectorAll<HTMLElement>('[aria-label]:not([title])')) el.title = el.getAttribute('aria-label')!;
   mainEl.scrollTop = scroll;
   renderedKey = key;
   decorateCards();

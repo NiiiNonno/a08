@@ -2,6 +2,7 @@
  * ```obsidiannot ブロックを「引用カード」として描く。
  * カード全体のクリックで、ブラウザの該当箇所を開く。
  */
+import { setTooltip } from 'obsidian';
 import { parse as parseYaml } from 'yaml';
 import {
   accentColor,
@@ -83,12 +84,15 @@ export function renderCard(source: string, el: HTMLElement, ctx: CardContext) {
   }
   const card = el.createDiv({ cls: 'obsidiannot-card' });
   card.dataset.annotationId = a.id;
-  if (a.source) card.setAttr('title', a.source);
 
   // 出典・日時・タグなどの副次的な情報は上に一行で（長ければ省略して改行しない）
   const local = isLocalSource(a.source);
   const meta = card.createDiv({ cls: 'obsidiannot-meta' });
-  if (a.source) meta.createSpan({ cls: 'obsidiannot-source', text: local ? localName(a.source) : hostOf(a.source) });
+  if (a.source) {
+    const src = meta.createSpan({ cls: 'obsidiannot-source', text: local ? localName(a.source) : hostOf(a.source) });
+    // 出典の全体（URL・リンク）は、カード全体でなく出典名のツールチップに
+    setTooltip(src, a.source);
+  }
   if (a.created) meta.createSpan({ cls: 'obsidiannot-created', text: formatDate(String(a.created)) });
 
   const q = a.selector.find((s): s is TextQuoteSelector => s.type === 'TextQuoteSelector');

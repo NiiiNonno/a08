@@ -2,7 +2,7 @@
  * 本文を選んだときに出る、註・照のボタン（Chrome 拡張の adder にあたるもの）。
  * 編集表示・閲覧表示のどちらでも出る。選んだ範囲は「再配置」のために覚えておく。
  */
-import { FileView, MarkdownView, setIcon, type View } from 'obsidian';
+import { FileView, MarkdownView, setIcon, setTooltip, type View } from 'obsidian';
 import type ObsidiannotPlugin from '../main.ts';
 import type { LocalAnnotations, SourceRange } from './manager.ts';
 
@@ -68,9 +68,9 @@ export class SelectionAdder {
     if (!this.el) {
       this.el = document.body.createDiv({ cls: 'obsidiannot-adder' });
       const button = (icon: string, label: string, kind: 'chu' | 'sho') => {
-        const b = this.el!.createEl('button', { attr: { 'aria-label': label, title: label } });
+        const b = this.el!.createEl('button');
+        setTooltip(b, label);
         setIcon(b, icon);
-        b.createSpan({ text: label.slice(0, 1) });
         // 押したときに選択範囲が外れないように
         b.addEventListener('mousedown', ev => ev.preventDefault());
         b.addEventListener('click', ev => {

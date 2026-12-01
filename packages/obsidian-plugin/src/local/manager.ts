@@ -12,6 +12,7 @@ import {
   TFile,
   normalizePath,
   setIcon,
+  setTooltip,
   type MarkdownPostProcessorContext,
   type View,
   type WorkspaceLeaf,
@@ -941,16 +942,17 @@ export class LocalAnnotations {
     const { anno } = found;
     if (anno.original != null) {
       const meta = card.querySelector('.obsidiannot-meta');
-      meta?.createSpan({ cls: 'obsidiannot-original', text: '書き換えあり', attr: { title: `元の引用: ${anno.original}` } });
+      const orig = meta?.createSpan({ cls: 'obsidiannot-original', text: '書き換えあり' });
+      if (orig) setTooltip(orig, `元の引用: ${anno.original}`);
     }
     if (found.model.pdf && anno.status !== 'orphan') {
       const meta = card.querySelector('.obsidiannot-meta');
       const b = meta?.createEl('button', {
         cls: 'obsidiannot-pdf-link clickable-icon',
-        attr: { title: 'PDF の該当箇所へのリンクをコピー', 'aria-label': 'PDF の該当箇所へのリンクをコピー' },
       });
       if (b) {
         setIcon(b, 'link');
+        setTooltip(b, 'PDF の該当箇所へのリンクをコピー');
         // 上の一行の左端に置く
         meta!.prepend(b);
       }
@@ -969,7 +971,8 @@ export class LocalAnnotations {
     const box = card.createDiv({ cls: 'obsidiannot-local-status' });
     box.createSpan({ text: anno.status === 'orphan' ? '本文の中に見つかりません' : '位置を推定しました' });
     const button = (label: string, title: string, fn: () => Promise<void>) => {
-      const b = box.createEl('button', { text: label, attr: { title } });
+      const b = box.createEl('button', { text: label });
+      setTooltip(b, title);
       b.addEventListener('mousedown', ev => {
         ev.preventDefault();
         ev.stopPropagation();

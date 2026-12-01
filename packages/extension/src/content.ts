@@ -329,13 +329,13 @@ host.style.cssText = 'all: initial; position: absolute; top: 0; left: 0; width: 
 const shadow = host.attachShadow({ mode: 'open' });
 shadow.innerHTML = `<style>${UI_CSS}</style>
 <div class="adder" hidden>
-  <button class="b-annotate icon" title="註（コメントをつける）">${iconHtml('message-square-quote', 18)}</button>
-  <button class="b-shou icon" title="照（ハイライトしてリンクをコピー）">${iconHtml('star', 18)}</button>
+  <button class="b-annotate icon" data-tip="註（コメントをつける）">${iconHtml('message-square-quote', 18)}</button>
+  <button class="b-shou icon" data-tip="照（ハイライトしてリンクをコピー）">${iconHtml('star', 18)}</button>
 </div>
 <div class="editor" hidden>
   <div class="quote"></div>
   <textarea placeholder="#tag  —  Ctrl+Enter ✓  /  Esc ✕"></textarea>
-  <div class="row"><span class="hint"></span><button class="b-cancel icon" title="取消（Esc）">${iconHtml('x', 16)}</button><button class="b-save icon primary" title="保存（Ctrl+Enter）">${iconHtml('check', 16)}</button></div>
+  <div class="row"><span class="hint"></span><button class="b-cancel icon" data-tip="取消（Esc）">${iconHtml('x', 16)}</button><button class="b-save icon primary" data-tip="保存（Ctrl+Enter）">${iconHtml('check', 16)}</button></div>
 </div>
 <div class="markers"></div>
 <div class="toast" hidden></div>
@@ -652,7 +652,11 @@ function tipText(id: string): string | null {
 
 function showTip(id: string, x: number, y: number) {
   const text = tipText(id);
-  if (!text) return;
+  if (text) placeTip(text, x, y);
+}
+
+/** ツールチップを、(x, y) の右下（入りきらなければ上）に出す */
+function placeTip(text: string, x: number, y: number) {
   mountHost();
   tip.textContent = text;
   tip.hidden = false;
@@ -669,6 +673,19 @@ function hideTip() {
   clearTimeout(tipTimer);
   tip.hidden = true;
   tipId = null;
+}
+
+// ボタンも同じツールチップにする（ブラウザ標準の title は見た目が違うので使わない）
+for (const b of shadow.querySelectorAll<HTMLElement>('[data-tip]')) {
+  // アイコンだけのボタンなので、読み上げ用の名前は aria-label に
+  b.setAttribute('aria-label', b.dataset.tip!);
+  b.addEventListener('mouseenter', () => {
+    hideTip();
+    const r = b.getBoundingClientRect();
+    tipTimer = setTimeout(() => b.dataset.tip && placeTip(b.dataset.tip, r.left - 12, r.bottom - 12), TIP_DELAY);
+  });
+  b.addEventListener('mouseleave', hideTip);
+  b.addEventListener('click', hideTip);
 }
 
 /** マウスが註（ハイライトか余白マーカー）に乗った・外れた */
@@ -886,7 +903,9 @@ function applyOptions(o: HostOptions | undefined) {
 }
 
 function updateAdderTitles() {
-  $<HTMLButtonElement>('.b-shou').title = state.copyLink ? '照（ハイライトしてリンクをコピー）' : '照（ハイライト）';
+  const shou = $<HTMLButtonElement>('.b-shou');
+  shou.dataset.tip = state.copyLink ? '照（ハイライトしてリンクをコピー）' : '照（ハイライト）';
+  shou.setAttribute('aria-label', shou.dataset.tip);
 }
 
 function onStorage(changes: Record<string, chrome.storage.StorageChange>) {

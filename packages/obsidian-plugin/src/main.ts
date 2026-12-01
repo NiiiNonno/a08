@@ -12,6 +12,7 @@ import {
   getLinkpath,
   normalizePath,
   setIcon,
+  setTooltip,
   type App,
   type MarkdownPostProcessorContext,
 } from 'obsidian';
@@ -535,7 +536,8 @@ export default class ObsidiannotPlugin extends Plugin {
     const meta = card.querySelector('.obsidiannot-meta');
     if (!meta) return;
     const label = 'ページの該当箇所へのリンクをコピー';
-    const b = createEl('button', { cls: 'obsidiannot-web-link clickable-icon', attr: { title: label, 'aria-label': label } });
+    const b = createEl('button', { cls: 'obsidiannot-web-link clickable-icon' });
+    setTooltip(b, label);
     setIcon(b, 'link');
     // 上の一行の左端に置く
     meta.prepend(b);
@@ -646,11 +648,11 @@ export default class ObsidiannotPlugin extends Plugin {
     if (!this.statusEl) return;
     if (!this.server) {
       this.statusEl.setText('註: 停止');
-      this.statusEl.setAttr('title', this.serverError ?? '');
+      setTooltip(this.statusEl, this.serverError ?? '', { placement: 'top' });
     } else {
       const n = this.server.clientCount;
       this.statusEl.setText(n ? `註: 接続 ${n}` : '註: 待機中');
-      this.statusEl.setAttr('title', `Obsidiannot — ws://127.0.0.1:${this.settings.port}`);
+      setTooltip(this.statusEl, `Obsidiannot — ws://127.0.0.1:${this.settings.port}`, { placement: 'top' });
     }
   }
 

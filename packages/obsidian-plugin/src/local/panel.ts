@@ -4,7 +4,7 @@
  * 註ノートがあれば、そのノートを普通の markdown のタブとして開く（閲覧・編集は Obsidian のまま）。
  * なければ「まだ註がありません」の表示にする。本文のハイライトとは独立して動く。
  */
-import { ItemView, MarkdownView, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, MarkdownView, Notice, TFile, setIcon, setTooltip, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { parseNote } from '@a08/core';
 import type ObsidiannotPlugin from '../main.ts';
 import type { LocalAnnotations } from './manager.ts';
@@ -51,10 +51,8 @@ class EmptyView extends ItemView {
       el.createDiv({ text: `${this.target.split('/').pop()!.replace(/\.md$/, '')} にはまだ註がありません。` });
       el.createDiv({ cls: 'obsidiannot-local-empty-hint', text: '本文を選ぶと出るボタンから、註・照を付けられます。' });
       const target = this.target;
-      const create = el.createEl('button', {
-        cls: 'obsidiannot-local-create',
-        attr: { title: 'このノートを対象とする註ノートを作り、編集を始めます' },
-      });
+      const create = el.createEl('button', { cls: 'obsidiannot-local-create' });
+      setTooltip(create, 'このノートを対象とする註ノートを作り、編集を始めます');
       setIcon(create.createSpan({ cls: 'obsidiannot-local-create-icon' }), 'file-plus');
       create.createSpan({ text: '空のノートを作る' });
       create.addEventListener('click', () => this.onCreate(target));

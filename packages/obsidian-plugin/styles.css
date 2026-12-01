@@ -121,12 +121,11 @@
 .obsidiannot-adder button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 6px;
   box-shadow: none;
   background: transparent;
-  font-size: var(--font-ui-small);
 }
 .obsidiannot-adder button:hover {
   background: var(--background-modifier-hover);
