@@ -2,7 +2,7 @@
 export const UI_CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
-.adder, .editor, .toast {
+.adder, .editor, .toast, .tip {
   position: absolute;
   font: 13px/1.5 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
   color: #1f2328;
@@ -14,7 +14,7 @@ export const UI_CSS = `
 .adder { display: flex; padding: 2px; gap: 2px; }
 button.icon { display: inline-flex; align-items: center; justify-content: center; padding: 5px 7px; }
 button svg { display: block; }
-.adder[hidden], .editor[hidden], .toast[hidden] { display: none; }
+.adder[hidden], .editor[hidden], .toast[hidden], .tip[hidden] { display: none; }
 button {
   font: inherit;
   color: inherit;
@@ -77,9 +77,18 @@ button.primary:hover { background: #255fc4; }
   opacity: .75;
   cursor: pointer;
 }
-.marker:hover { opacity: 1; width: 7px; }
+.marker:hover, .marker.hover { opacity: 1; width: 7px; }
+.tip {
+  position: fixed;
+  max-width: 360px;
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  pointer-events: none;
+}
 @media (prefers-color-scheme: dark) {
-  .adder, .editor, .toast { color: #e6edf3; background: #22272e; border-color: rgba(255,255,255,.15); }
+  .adder, .editor, .toast, .tip { color: #e6edf3; background: #22272e; border-color: rgba(255,255,255,.15); }
   button:hover { background: rgba(255,255,255,.1); }
   .editor textarea { background: #1c2128; border-color: rgba(255,255,255,.15); }
   .editor .quote { color: #9da7b3; }

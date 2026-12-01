@@ -200,6 +200,10 @@ function paint() {
 }
 
 function paintTransient() {
+  // 余白マーカーも、ホバー中の註（ページ上・サイドパネルのカードのどちらから来ても）を強める
+  for (const m of markers.querySelectorAll<HTMLElement>('.marker')) {
+    m.classList.toggle('hover', m.dataset.annotationId === state.hoverId);
+  }
   if (!highlightsSupported) return;
   for (const [key, id] of [
     ['hover', state.hoverId],
@@ -334,13 +338,15 @@ shadow.innerHTML = `<style>${UI_CSS}</style>
   <div class="row"><span class="hint"></span><button class="b-cancel icon" title="取消（Esc）">${iconHtml('x', 16)}</button><button class="b-save icon primary" title="保存（Ctrl+Enter）">${iconHtml('check', 16)}</button></div>
 </div>
 <div class="markers"></div>
-<div class="toast" hidden></div>`;
+<div class="toast" hidden></div>
+<div class="tip" hidden></div>`;
 const $ = <T extends Element>(sel: string) => shadow.querySelector(sel) as T;
 const adder = $<HTMLDivElement>('.adder');
 const editor = $<HTMLDivElement>('.editor');
 const textarea = $<HTMLTextAreaElement>('textarea');
 const markers = $<HTMLDivElement>('.markers');
 const toast = $<HTMLDivElement>('.toast');
+const tip = $<HTMLDivElement>('.tip');
 
 function mountHost() {
   if (!host.isConnected) document.documentElement.appendChild(host);
@@ -602,10 +608,11 @@ function updateMarkers() {
     m.style.left = `${right}px`;
     m.style.height = `${Math.max(12, Math.round(rect.height))}px`;
     m.dataset.annotationId = id;
-    m.title = a.comment ? a.comment.slice(0, 200) : quoteOf(a).slice(0, 200);
-    m.addEventListener('click', () => {
-      focusAnnotation(id, true);
-    });
+    if (id === state.hoverId) m.classList.add('hover');
+    // ハイライトと同じ動き: ホバーで本文のハイライトを強めてツールチップ、クリックで強調とリンクのコピー
+    m.addEventListener('mouseenter', e => setPointerHover(id, e.clientX, e.clientY));
+    m.addEventListener('mouseleave', () => setPointerHover(null, 0, 0));
+    m.addEventListener('click', () => activateAnnotation(id));
     markers.appendChild(m);
   }
 }
@@ -619,7 +626,70 @@ function scheduleMarkers() {
   });
 }
 // 内側のスクロール領域のスクロールも拾うため、捕捉段階で受ける
-document.addEventListener('scroll', scheduleMarkers, { capture: true, passive: true, signal: lifetime.signal });
+document.addEventListener(
+  'scroll',
+  () => {
+    scheduleMarkers();
+    hideTip();
+  },
+  { capture: true, passive: true, signal: lifetime.signal },
+);
+
+// ---------------------------------------------------------------- ツールチップ（ハイライトと余白マーカー共通）
+
+const TIP_DELAY = 500;
+let tipTimer: ReturnType<typeof setTimeout> | undefined;
+/** ツールチップを出す（出そうとしている）註 */
+let tipId: string | null = null;
+
+function tipText(id: string): string | null {
+  const anc = state.anchors.get(id);
+  if (!anc) return null;
+  const text = (anc.a.comment.trim() || quoteOf(anc.a)).replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+}
+
+function showTip(id: string, x: number, y: number) {
+  const text = tipText(id);
+  if (!text) return;
+  mountHost();
+  tip.textContent = text;
+  tip.hidden = false;
+  const w = tip.offsetWidth;
+  const h = tip.offsetHeight;
+  const left = Math.max(8, Math.min(x + 12, innerWidth - w - 8));
+  let top = y + 18;
+  if (top + h > innerHeight - 8) top = y - h - 10;
+  tip.style.left = `${left}px`;
+  tip.style.top = `${Math.max(8, top)}px`;
+}
+
+function hideTip() {
+  clearTimeout(tipTimer);
+  tip.hidden = true;
+  tipId = null;
+}
+
+/** マウスが註（ハイライトか余白マーカー）に乗った・外れた */
+function setPointerHover(id: string | null, x: number, y: number) {
+  if (id !== state.hoverId) {
+    state.hoverId = id;
+    paintTransient();
+  }
+  if (id === tipId) return;
+  hideTip();
+  if (!id) return;
+  tipId = id;
+  tipTimer = setTimeout(() => showTip(id, x, y), TIP_DELAY);
+}
+
+/** 註をクリックした（ハイライトか余白マーカー）: 強調してサイドパネルのカードへ、設定によりリンクをコピー */
+function activateAnnotation(id: string) {
+  hideTip();
+  focusAnnotation(id, true);
+  if (state.copyLink) void copyLinkFor(id);
+}
 
 // ---------------------------------------------------------------- スクロール・フォーカス
 
@@ -671,8 +741,7 @@ document.addEventListener('click', e => {
   if (getSelection()?.isCollapsed === false) return;
   const id = hitTest(e.clientX, e.clientY);
   if (!id) return;
-  focusAnnotation(id, true);
-  if (state.copyLink) void copyLinkFor(id);
+  activateAnnotation(id);
 }, on);
 
 let hoverPending = false;
@@ -681,15 +750,13 @@ document.addEventListener(
   e => {
     if (hoverPending || !state.anchors.size) return;
     if (!contextAlive()) return g.__obsidiannotTeardown?.();
+    // 余白マーカーなど自分の UI の上では、マーカー側の mouseenter / mouseleave に任せる
+    if (e.composedPath().includes(host)) return;
     hoverPending = true;
     const { clientX, clientY } = e;
     requestAnimationFrame(() => {
       hoverPending = false;
-      const id = hitTest(clientX, clientY);
-      if (id !== state.hoverId) {
-        state.hoverId = id;
-        paintTransient();
-      }
+      setPointerHover(hitTest(clientX, clientY), clientX, clientY);
     });
   },
   { passive: true, signal: lifetime.signal },
