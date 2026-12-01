@@ -11,7 +11,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
-import { normalizeUri, parseNote, type NoteView, type ThemeInfo } from '@a08/core';
+import { normalizeUri, parseNote, quoteOf, textFragmentUrl, type NoteView, type TextQuoteSelector, type ThemeInfo } from '@a08/core';
 import { isScriptableUrl, rpc, type Broadcast, type ConnectionStatus, type ContentMessage, type PageInfo, type PanelMessage } from './messages.ts';
 import { icon, iconHtml } from './icons.ts';
 import { FALLBACK_CSS, PANEL_CSS } from './sidepanel-view-css.ts';
@@ -452,12 +452,40 @@ viewEl.addEventListener('click', e => {
     return;
   }
   const card = target.closest<HTMLElement>('.obsidiannot-card[data-annotation-id]');
+  const copyBtn = target.closest<HTMLElement>('.obsidiannot-web-link');
+  if (card && copyBtn) {
+    // Obsidian で描いたボタンにはクリック処理が付いてこないので、ここで扱う
+    e.preventDefault();
+    void copyFragmentLink(card.dataset.annotationId!, copyBtn);
+    return;
+  }
   if (card) {
     // Obsidian 側のカードのクリック処理（ブラウザで開く）は Obsidian でしか動かないので、ここで扱う
     e.preventDefault();
     scrollPageTo(card.dataset.annotationId!);
   }
 });
+
+/** ページの該当箇所へのリンク（#:~:text=）をコピーし、ボタンを一時的にチェックの印にする */
+async function copyFragmentLink(id: string, button: HTMLElement) {
+  const a = state.note?.annotations.find(x => x.id === id);
+  if (!a?.source) return;
+  const q = a.selector.find((s): s is TextQuoteSelector => s.type === 'TextQuoteSelector');
+  const url = textFragmentUrl(a.source, quoteOf(a), q?.prefix, q?.suffix);
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch (err) {
+    alert(`リンクをコピーできません: ${err instanceof Error ? err.message : err}`);
+    return;
+  }
+  const original = [...button.childNodes];
+  button.replaceChildren(icon('check', 14));
+  button.title = `コピーしました ${url}`;
+  setTimeout(() => {
+    button.replaceChildren(...original);
+    button.title = 'ページの該当箇所へのリンクをコピー';
+  }, 1200);
+}
 
 let hovered: string | null = null;
 viewEl.addEventListener('mouseover', e => {

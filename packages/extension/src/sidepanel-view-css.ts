@@ -43,6 +43,9 @@ export const FALLBACK_CSS = `
 .obsidiannot-card .obsidiannot-meta > * { flex-shrink: 0; }
 .obsidiannot-card .obsidiannot-meta > .obsidiannot-source { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .obsidiannot-card .obsidiannot-tag { color: var(--tag-color, var(--link)); }
+.obsidiannot-card .obsidiannot-web-link { display: inline-flex; align-items: center; padding: 1px 3px; margin-inline-start: -4px; border: none; background: none; box-shadow: none; color: var(--faint); cursor: pointer; }
+.obsidiannot-card .obsidiannot-web-link:hover { color: var(--fg); }
+.obsidiannot-card .obsidiannot-web-link svg { width: 14px; height: 14px; }
 `;
 
 export const PANEL_CSS = `

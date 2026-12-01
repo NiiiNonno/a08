@@ -153,6 +153,7 @@ export default class ObsidiannotPlugin extends Plugin {
         onReveal: a => this.reveal(ctx.sourcePath, a),
         decorate: (card, a) => {
           if (isLocalSource(a.source)) this.local.decorateCard(card, ctx.sourcePath, String(a.id));
+          else if (a.source) this.addWebLinkButton(card, a);
         },
       });
       this.enrichEmbed(el, ctx);
@@ -523,14 +524,40 @@ export default class ObsidiannotPlugin extends Plugin {
     return `[[${path.split('/').pop()!.replace(/\.md$/, '')}#^${blockId}]]`;
   }
 
+  /** Web ページの該当箇所を開く URL（#:~:text= のテキストフラグメント付き） */
+  private fragmentUrl(a: AnnotationData): string {
+    const q = a.selector.find((s): s is TextQuoteSelector => s.type === 'TextQuoteSelector');
+    return textFragmentUrl(a.source, quoteOf(a), q?.prefix, q?.suffix);
+  }
+
+  /** Web ページへの註のカードに、該当箇所へのリンク（#:~:text=）をコピーするボタンを付ける */
+  private addWebLinkButton(card: HTMLElement, a: AnnotationData) {
+    const meta = card.querySelector('.obsidiannot-meta');
+    if (!meta) return;
+    const label = 'ページの該当箇所へのリンクをコピー';
+    const b = createEl('button', { cls: 'obsidiannot-web-link clickable-icon', attr: { title: label, 'aria-label': label } });
+    setIcon(b, 'link');
+    // 上の一行の左端に置く
+    meta.prepend(b);
+    b.addEventListener('mousedown', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    b.addEventListener('click', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const url = this.fragmentUrl(a);
+      void navigator.clipboard.writeText(url).then(() => new Notice(`リンクをコピーしました ${url}`));
+    });
+  }
+
   reveal(path: string, a: AnnotationData) {
     if (isLocalSource(a.source)) {
       void this.local.reveal(path, String(a.id));
       return;
     }
     const note = this.app.vault.getAbstractFileByPath(path);
-    const q = a.selector.find((s): s is TextQuoteSelector => s.type === 'TextQuoteSelector');
-    const url = textFragmentUrl(a.source, quoteOf(a), q?.prefix, q?.suffix);
+    const url = this.fragmentUrl(a);
     if (this.server && this.server.clientCount > 0) {
       void (async () => {
         let uris: string[] = [a.source];
