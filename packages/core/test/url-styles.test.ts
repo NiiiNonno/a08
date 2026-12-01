@@ -79,3 +79,26 @@ describe('underlineOf', () => {
     expect(underlineOf({ 'text-decoration': 'line-through red' })).toBeNull();
   });
 });
+
+describe('lineThroughOf', () => {
+  it('省略形と個別の指定から打ち消し線を読む', async () => {
+    const { lineThroughOf } = await import('../src/styles.ts');
+    expect(lineThroughOf({ 'text-decoration': 'line-through 2px red' })).toEqual({
+      style: 'solid',
+      thickness: '2px',
+      color: 'red',
+      offset: null,
+    });
+    expect(lineThroughOf({ 'text-decoration': 'line-through wavy rgba(217, 48, 37, 0.8)', 'text-underline-offset': '3px' })).toEqual({
+      style: 'wavy',
+      thickness: null,
+      color: 'rgba(217, 48, 37, 0.8)',
+      offset: null,
+    });
+    expect(lineThroughOf({ 'text-decoration-line': 'underline line-through', 'text-decoration-style': 'double' })).toMatchObject({
+      style: 'double',
+    });
+    expect(lineThroughOf({ 'text-decoration': 'underline red' })).toBeNull();
+    expect(lineThroughOf({ 'background-color': 'yellow' })).toBeNull();
+  });
+});

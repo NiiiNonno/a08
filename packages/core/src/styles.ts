@@ -261,6 +261,15 @@ const isLength = (t: string) => /^-?(\d+(\.\d+)?|\.\d+)(px|em|rem|pt|%)?$/i.test
 
 /** スタイルの宣言から下線を読む（下線でなければ null） */
 export function underlineOf(d: StyleDecl): Underline | null {
+  return decorationOf(d, 'underline');
+}
+
+/** スタイルの宣言から打ち消し線を読む（打ち消し線でなければ null。offset は常に null） */
+export function lineThroughOf(d: StyleDecl): Underline | null {
+  return decorationOf(d, 'line-through');
+}
+
+function decorationOf(d: StyleDecl, kind: 'underline' | 'line-through'): Underline | null {
   let line: string[] = [];
   let style: Underline['style'] = 'solid';
   let thickness: string | null = null;
@@ -281,7 +290,8 @@ export function underlineOf(d: StyleDecl): Underline | null {
   const th = d['text-decoration-thickness']?.trim();
   if (th) thickness = isLength(th) ? th : null;
   if (d['text-decoration-color']) color = d['text-decoration-color'].trim();
-  if (!line.includes('underline')) return null;
+  if (!line.includes(kind)) return null;
+  if (kind === 'line-through') return { style, thickness, color, offset: null };
   const off = d['text-underline-offset']?.trim();
   return { style, thickness, color, offset: off && isLength(off) ? off : null };
 }
