@@ -25,6 +25,7 @@ import {
   type StyleConfig,
   type ThemeInfo,
   type Appearance,
+  type RenderResult,
 } from '@a08/core';
 import type { NoteService } from './note-service.ts';
 
@@ -40,7 +41,7 @@ export type HostHooks = {
   /** サイドパネル用の CSS 一式（なければ null） */
   appearance?(): Appearance | null;
   /** markdown → HTML（Obsidian のレンダラー） */
-  render(path: string, content: string): Promise<string>;
+  render(path: string, content: string): Promise<string | RenderResult>;
   openInObsidian(path: string, id?: string): Promise<void>;
   openLink(link: string, sourcePath: string): Promise<void>;
   log?(msg: string, ...args: unknown[]): void;
@@ -270,7 +271,8 @@ export class AnnotationServer {
         const path = str('path');
         const content = await service.vault.read(path);
         if (content == null) throw new ProtocolError('not_found', path);
-        result = { html: await hooks.render(path, content) };
+        const r = await hooks.render(path, content);
+        result = typeof r === 'string' ? { html: r } : r;
         break;
       }
       case 'openInObsidian':

@@ -11,7 +11,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
-import { normalizeUri, parseNote, quoteOf, textFragmentUrl, type NoteView, type TextQuoteSelector, type ThemeInfo } from '@a08/core';
+import { normalizeUri, parseNote, quoteOf, textFragmentUrl, type MathStyles, type NoteView, type TextQuoteSelector, type ThemeInfo } from '@a08/core';
 import { isScriptableUrl, rpc, type Broadcast, type ConnectionStatus, type ContentMessage, type PageInfo, type PanelMessage } from './messages.ts';
 import { icon, iconHtml } from './icons.ts';
 import { FALLBACK_CSS, PANEL_CSS } from './sidepanel-view-css.ts';
@@ -47,6 +47,9 @@ const viewBody = viewRoot.getElementById('body') as HTMLElement;
 const viewRootEl = viewRoot.getElementById('root') as HTMLElement;
 const fallbackStyle = viewRoot.getElementById('fallback') as HTMLStyleElement;
 const obsidianStyle = viewRoot.getElementById('obsidian') as HTMLStyleElement;
+/** 数式（MathJax の CHTML）の規則。フォントの @font-face は Shadow DOM の中では効かないので文書のほうに置く */
+const mathStyle = viewRoot.appendChild(document.createElement('style'));
+const mathFontStyle = document.head.appendChild(document.createElement('style'));
 
 const state = {
   tabId: null as number | null,
@@ -397,8 +400,9 @@ async function renderView(force = false) {
     return;
   }
   let html: string;
+  let math: MathStyles | undefined;
   try {
-    html = (await rpc('render', { path: note.path })).html;
+    ({ html, math } = await rpc('render', { path: note.path }));
   } catch (e) {
     console.error(LOG, 'render', e);
     if (seq !== state.renderSeq) return;
@@ -412,7 +416,16 @@ async function renderView(force = false) {
   const clean = DOMPurify.sanitize(html, {
     ADD_ATTR: ['data-href', 'data-annotation-id', 'data-tags', 'target'],
     FORBID_TAGS: ['style', 'form', 'input', 'iframe'],
+    // 数式（MathJax の CHTML）の mjx-* 要素を残す
+    CUSTOM_ELEMENT_HANDLING: {
+      tagNameCheck: /^mjx-/,
+      attributeNameCheck: (name: string) => !/^on/i.test(name),
+      allowCustomizedBuiltInElements: false,
+    },
   });
+  // 同じフォントを何度も入れ直さない（大きいので）
+  if (math && mathFontStyle.textContent !== math.fonts) mathFontStyle.textContent = math.fonts;
+  mathStyle.textContent = math?.css ?? '';
   const scroll = mainEl.scrollTop;
   viewEl.innerHTML = clean;
   // Obsidian 式のツールチップ（aria-label）は Obsidian の中でしか出ないので、サイドパネルの他の部分と同じくブラウザのツールチップにする

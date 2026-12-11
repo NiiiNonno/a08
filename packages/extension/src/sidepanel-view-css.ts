@@ -77,6 +77,7 @@ export const PANEL_CSS = `
 .markdown-preview-view { padding: 4px 14px 40px !important; }
 .markdown-preview-sizer { max-width: none !important; min-height: 0 !important; padding-bottom: 0 !important; margin: 0 !important; }
 .markdown-rendered img { max-width: 100%; }
+.markdown-rendered math[display="block"] { display: block math; margin: 0.8em 0; overflow-x: auto; overflow-y: hidden; }
 .markdown-rendered img[data-obsidiannot-resource]:not([src]) { min-width: 2em; min-height: 1em; background: var(--bg2); }
 .markdown-rendered .copy-code-button,
 .markdown-rendered .edit-block-button,

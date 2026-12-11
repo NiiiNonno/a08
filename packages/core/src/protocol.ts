@@ -116,7 +116,7 @@ export type RequestMap = {
     result: { note: NoteView };
   };
   /** Obsidian のレンダラーで HTML にする */
-  render: { params: { path: string }; result: { html: string } };
+  render: { params: { path: string }; result: RenderResult };
   /** Obsidian の CSS 一式 */
   appearance: { params: Record<string, never>; result: Appearance | null };
   /** vault 内の画像（描画結果の data-obsidiannot-resource） */
@@ -168,4 +168,18 @@ export class ProtocolError extends Error {
     this.code = code;
     this.data = data;
   }
+}
+
+/** 数式（MathJax の CHTML）を Obsidian と同じに描くための CSS */
+export interface MathStyles {
+  /** @font-face（フォントは data: URL）。Shadow DOM の中では効かないので、文書のほうに入れる */
+  fonts: string;
+  /** 文字ごとの規則など、そのほかの規則 */
+  css: string;
+}
+
+export interface RenderResult {
+  html: string;
+  /** 本文に数式があるとき */
+  math?: MathStyles;
 }

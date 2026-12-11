@@ -10,6 +10,8 @@ import {
   Setting,
   TFile,
   getLinkpath,
+  finishRenderMath,
+  loadMathJax,
   normalizePath,
   setIcon,
   setTooltip,
@@ -27,6 +29,8 @@ import {
   textFragmentUrl,
   type AnnotationData,
   type Appearance,
+  type MathStyles,
+  type RenderResult,
   type StyleConfig,
   type TextQuoteSelector,
   type ThemeInfo,
@@ -41,6 +45,7 @@ import { SelectionAdder } from './local/adder.ts';
 import { localEditorExtension } from './local/editor.ts';
 import { isPdfView } from './local/pdf.ts';
 import { buildLocalCss } from './local/styles.ts';
+import { collectMathStyles, mathToMathML, tagMathSources } from './math.ts';
 
 type Settings = {
   port: number;
@@ -450,7 +455,7 @@ export default class ObsidiannotPlugin extends Plugin {
     return this.appearanceCache;
   }
 
-  async render(path: string, content: string): Promise<string> {
+  async render(path: string, content: string): Promise<RenderResult> {
     // 画面に付いていない要素では、コールアウトのアイコンなど一部が描かれないので、
     // 見えない場所に置いた要素に描く
     const host = document.body.createDiv({ cls: 'obsidiannot-offscreen markdown-preview-view markdown-rendered' });
@@ -458,6 +463,9 @@ export default class ObsidiannotPlugin extends Plugin {
     const comp = new Component();
     comp.load();
     this.renderTexts.set(path, content);
+    // 数式があれば、MathJax を読み込んでから包む（MathML にするため）
+    if (content.includes('$')) await loadMathJax();
+    const untagMath = tagMathSources();
     try {
       // frontmatter はプロパティ表示になるので除く
       const body = content.replace(/^---\r?\n[\s\S]*?\r?\n(---|\.\.\.)\r?\n/, '');
@@ -469,8 +477,16 @@ export default class ObsidiannotPlugin extends Plugin {
       }
       this.fillCalloutIcons(el);
       this.markResources(el, path);
-      return el.innerHTML;
+      // 数式は、Obsidian と同じ CSS とフォントを一緒に送る。送れないときは MathML にする
+      let math: MathStyles | undefined;
+      if (el.querySelector('mjx-container')) {
+        await finishRenderMath();
+        math = (await collectMathStyles(document)) ?? undefined;
+        if (!math) mathToMathML(el);
+      }
+      return { html: el.innerHTML, math };
     } finally {
+      untagMath?.();
       comp.unload();
       host.remove();
       this.renderTexts.delete(path);
