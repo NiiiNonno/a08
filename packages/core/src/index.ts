@@ -8,3 +8,4 @@ export * from './anchor.ts';
 export * from './align.ts';
 export * from './pdf-text.ts';
 export * from './canvas.ts';
+export * from './link-copy.ts';

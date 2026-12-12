@@ -242,8 +242,7 @@
 .obsidiannot-pdf-rect.is-tentative {
   border-bottom: 2px dashed var(--text-warning, orange);
 }
-.obsidiannot-card .obsidiannot-pdf-link,
-.obsidiannot-card .obsidiannot-web-link {
+.obsidiannot-card .obsidiannot-copy-link {
   height: auto;
   padding: 1px 3px;
   margin-inline-start: -4px;
@@ -251,12 +250,10 @@
   box-shadow: none;
   color: var(--text-faint);
 }
-.obsidiannot-card .obsidiannot-pdf-link:hover,
-.obsidiannot-card .obsidiannot-web-link:hover {
+.obsidiannot-card .obsidiannot-copy-link:hover {
   color: var(--text-normal);
 }
-.obsidiannot-card .obsidiannot-pdf-link svg,
-.obsidiannot-card .obsidiannot-web-link svg {
+.obsidiannot-card .obsidiannot-copy-link svg {
   width: var(--icon-xs, 14px);
   height: var(--icon-xs, 14px);
 }

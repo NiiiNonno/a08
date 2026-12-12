@@ -22,6 +22,10 @@ import {
 import {
   ANNOTATION_LANG,
   CANVAS_CLIPBOARD_TYPE,
+  DEFAULT_LINK_KIND,
+  LINK_KIND_LABELS,
+  annotationCodeBlock,
+  isLinkKind,
   DEFAULT_PORT,
   DEFAULT_STYLES,
   DEFAULT_STYLES_YAML,
@@ -34,6 +38,8 @@ import {
   writeClipboardData,
   type AnnotationData,
   type Appearance,
+  type HostOptions,
+  type LinkKind,
   type MathStyles,
   type RenderResult,
   type StyleConfig,
@@ -63,8 +69,13 @@ type Settings = {
   showContext: boolean;
   /** vault 内のノートへの註ノートの名前に付ける末尾（「ノート名 - local」） */
   localSuffix: string;
-  /** 照・ハイライトのクリックで、註ノートのブロックへのリンクをコピーする（ブラウザ・ノート・PDF 共通） */
-  copyLink: boolean;
+  /**
+   * 照をハイライトとして使う（照でリンクをコピーしない。ブラウザ・ノート・PDF 共通）。
+   * false なら照・ハイライトのクリックでリンクをコピーし、照は必要なとき（間接のリンク）だけ註（カード）を作る
+   */
+  shouHighlight: boolean;
+  /** コピーするリンクの種類（照・ハイライトのクリック・カードのリンクボタンで共通） */
+  linkKind: LinkKind;
 };
 
 const DEFAULTS: Settings = {
@@ -74,7 +85,8 @@ const DEFAULTS: Settings = {
   stylesYaml: DEFAULT_STYLES_YAML,
   showContext: false,
   localSuffix: ' - local',
-  copyLink: true,
+  shouHighlight: false,
+  linkKind: DEFAULT_LINK_KIND,
 };
 
 /** サイドパネルの枠（ヘッダーなど）に使う Obsidian の CSS 変数 */
@@ -164,8 +176,8 @@ export default class ObsidiannotPlugin extends Plugin {
         showContext: this.settings.showContext,
         onReveal: a => this.reveal(ctx.sourcePath, a),
         decorate: (card, a) => {
+          this.addLinkButton(card, ctx.sourcePath, a);
           if (isLocalSource(a.source)) this.local.decorateCard(card, ctx.sourcePath, String(a.id));
-          else if (a.source) this.addWebLinkButton(card, a);
         },
       });
       this.enrichEmbed(el, ctx);
@@ -268,14 +280,14 @@ export default class ObsidiannotPlugin extends Plugin {
       return true;
     };
     this.addCommand({ id: 'annotate-selection', name: '選択範囲に註を付ける', checkCallback: run('chu') });
-    this.addCommand({ id: 'shine-selection', name: '選択範囲を照らす（リンクをコピー）', checkCallback: run('sho') });
+    this.addCommand({ id: 'shine-selection', name: '選択範囲を照らす', checkCallback: run('sho') });
     this.registerEvent(
       this.app.workspace.on('editor-menu', (menu, _editor, view) => {
         if (!(view instanceof MarkdownView)) return;
         const r = local.selectionIn(view);
         if (!r) return;
         menu.addItem(i => i.setTitle('註を付ける').setIcon('message-square-quote').onClick(() => void local.create('chu', r)));
-        menu.addItem(i => i.setTitle('照らす（リンクをコピー）').setIcon('star').onClick(() => void local.create('sho', r)));
+        menu.addItem(i => i.setTitle(this.shouLabel()).setIcon('star').onClick(() => void local.create('sho', r)));
       }),
     );
     this.registerEvent(this.app.workspace.on('layout-change', () => local.prune()));
@@ -593,14 +605,66 @@ export default class ObsidiannotPlugin extends Plugin {
     return textFragmentUrl(a.source, quoteOf(a), q?.prefix, q?.suffix);
   }
 
-  /** Web ページへの註のカードに、該当箇所へのリンク（#:~:text=）をコピーするボタンを付ける */
-  private addWebLinkButton(card: HTMLElement, a: AnnotationData) {
+  /** 照のボタンなどの説明（設定によって、何をするかが変わる） */
+  shouLabel(): string {
+    if (this.settings.shouHighlight) return '照（ハイライト）';
+    const what = this.settings.linkKind === 'yaml' ? '註ブロック' : 'リンク';
+    return this.settings.linkKind === 'indirect' ? `照（ハイライトして${what}をコピー）` : `照（${what}をコピー）`;
+  }
+
+  /** クリップボードに書いて知らせる */
+  async copyText(text: string, message: string) {
+    await navigator.clipboard.writeText(text);
+    new Notice(`${message} ${text}`);
+  }
+
+  /** ブラウザにも効く設定 */
+  hostOptions(): HostOptions {
+    return { copyLink: !this.settings.shouHighlight, linkKind: this.settings.linkKind };
+  }
+
+  /**
+   * 註をコピーする（照・ハイライトのクリック・カードのリンクボタンで共通）。何をコピーするかは設定に従う:
+   * 間接は註ブロックへのリンク（とキャンバス用のデータ）、直接は註を付けた所へのリンク、YAML は註ブロックそのもの
+   */
+  async copyAnnotation(notePath: string, id: string, kind: LinkKind = this.settings.linkKind): Promise<void> {
+    try {
+      if (kind === 'indirect') {
+        const r = await this.service.ensureBlockId(notePath, id);
+        const link = await this.copyBlockLink(r.note.path, r.blockId);
+        new Notice(`リンクをコピーしました（間接） ${link}`);
+        return;
+      }
+      const file = this.app.vault.getAbstractFileByPath(notePath);
+      if (!(file instanceof TFile)) throw new Error(`ノートがありません: ${notePath}`);
+      const text = await this.app.vault.read(file);
+      if (kind === 'yaml') {
+        const block = annotationCodeBlock(text, id);
+        if (!block) throw new Error('註ブロックが見つかりません');
+        await navigator.clipboard.writeText(block);
+        new Notice('註ブロックをコピーしました（YAML）');
+        return;
+      }
+      const a = parseNote(text).annotations.find(x => x.id === id);
+      if (!a?.source) throw new Error('註の出典がありません');
+      const link = isLocalSource(a.source) ? await this.local.directLink(notePath, a) : this.fragmentUrl(a);
+      if (!link) throw new Error('註を付けた所が本文に見つかりません');
+      await navigator.clipboard.writeText(link);
+      new Notice(`リンクをコピーしました（直接） ${link}`);
+    } catch (e) {
+      new Notice(`コピーできません: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+
+  /** カードに、註をコピーするボタン（種類は設定に従う）を付ける */
+  private addLinkButton(card: HTMLElement, notePath: string, a: AnnotationData) {
     const meta = card.querySelector('.obsidiannot-meta');
     if (!meta) return;
-    const label = 'ページの該当箇所へのリンクをコピー';
-    const b = createEl('button', { cls: 'obsidiannot-web-link clickable-icon' });
-    setTooltip(b, label);
-    setIcon(b, 'link');
+    const kind = this.settings.linkKind;
+    const b = createEl('button', { cls: 'obsidiannot-copy-link clickable-icon' });
+    b.dataset.linkKind = kind;
+    setTooltip(b, linkButtonLabel(kind));
+    setIcon(b, kind === 'yaml' ? 'code' : 'link');
     // 上の一行の左端に置く
     meta.prepend(b);
     b.addEventListener('mousedown', ev => {
@@ -610,8 +674,7 @@ export default class ObsidiannotPlugin extends Plugin {
     b.addEventListener('click', ev => {
       ev.preventDefault();
       ev.stopPropagation();
-      const url = this.fragmentUrl(a);
-      void navigator.clipboard.writeText(url).then(() => new Notice(`リンクをコピーしました ${url}`));
+      void this.copyAnnotation(notePath, String(a.id));
     });
   }
 
@@ -669,7 +732,7 @@ export default class ObsidiannotPlugin extends Plugin {
         vaultName: () => this.app.vault.getName(),
         theme: () => this.theme(),
         styles: () => this.styles,
-        options: () => ({ copyLink: this.settings.copyLink }),
+        options: () => this.hostOptions(),
         linkTo: (p, id) => this.linkTo(p, id),
         appearance: () => this.appearance(),
         render: (p, c) => this.render(p, c),
@@ -725,7 +788,12 @@ export default class ObsidiannotPlugin extends Plugin {
   }
 
   async loadSettings() {
-    this.settings = { ...DEFAULTS, ...((await this.loadData()) as Partial<Settings> | null) };
+    const saved = (await this.loadData()) as (Partial<Settings> & { copyLink?: boolean }) | null;
+    // 旧設定「照でリンクをコピーする」（copyLink）は、「照をハイライトとして使う」の逆
+    const { copyLink, ...rest } = saved ?? {};
+    this.settings = { ...DEFAULTS, ...rest };
+    if (saved?.shouHighlight === undefined && typeof copyLink === 'boolean') this.settings.shouHighlight = !copyLink;
+    if (!isLinkKind(this.settings.linkKind)) this.settings.linkKind = DEFAULT_LINK_KIND;
   }
 
   async saveSettings() {
@@ -799,15 +867,39 @@ class ObsidiannotSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('照でリンクをコピーする')
-      .setDesc('照（★）で註を付けたときや、既存のハイライトをクリックしたときに、註ブロックへの内部リンク（[[ノート#^id]]）をクリップボードにコピーします。ブラウザ・vault 内のノート・PDF に共通です。オフにすると、照はただのハイライトになります。')
+      .setName('照をハイライトとして使う')
+      .setDesc(
+        'オンにすると、照（★）はリンクをコピーせず、ただのハイライト（註）になります。' +
+          'オフのときは、照や既存のハイライトのクリックでリンクをコピーします。照で註（ハイライト）を作るのは、コピーするのが間接のリンクのとき（註ブロックへのリンクに要るため）だけです。' +
+          'ブラウザ・vault 内のノート・PDF に共通です。',
+      )
       .addToggle(t =>
-        t.setValue(p.settings.copyLink).onChange(async v => {
-          p.settings.copyLink = v;
+        t.setValue(p.settings.shouHighlight).onChange(async v => {
+          p.settings.shouHighlight = v;
           await p.saveSettings();
-          p.server?.broadcast('optionsChanged', { options: { copyLink: v } });
+          p.server?.broadcast('optionsChanged', { options: p.hostOptions() });
         }),
       );
+
+    new Setting(containerEl)
+      .setName('コピーするリンクの種類')
+      .setDesc(
+        '照・ハイライトのクリック・カードのリンクボタンでコピーするもの。' +
+          '間接: 註ノートの註ブロックへのリンク [[ノート#^id]]（キャンバスに貼ると註ブロックのカードになります）。' +
+          '直接: 註を付けた所へのリンク（Web ページは #:~:text=、PDF は #page=…&selection=…、vault 内のノートは引用を含むブロックへのリンクで、ブロック ID がなければ付けます）。' +
+          'YAML: 註ブロック（```obsidiannot）そのもの。',
+      )
+      .addDropdown(d => {
+        for (const k of ['indirect', 'direct', 'yaml'] as const) d.addOption(k, LINK_KIND_LABELS[k]);
+        d.setValue(p.settings.linkKind).onChange(async v => {
+          if (!isLinkKind(v)) return;
+          p.settings.linkKind = v;
+          await p.saveSettings();
+          p.server?.broadcast('optionsChanged', { options: p.hostOptions() });
+          // カードのボタンの表示を変える
+          p.refreshViews(false);
+        });
+      });
 
     new Setting(containerEl)
       .setName('vault 内のノートへの註ノートの名前')
@@ -888,4 +980,9 @@ function isLastSection(el: HTMLElement): boolean {
   while (next && (next.matches('.markdown-preview-pusher, .mod-footer, .mod-header') || !next.textContent?.trim()))
     next = next.nextElementSibling;
   return !next;
+}
+
+/** カードのリンクボタンの説明 */
+function linkButtonLabel(kind: LinkKind): string {
+  return kind === 'yaml' ? '註ブロックをコピー（YAML）' : kind === 'direct' ? '註を付けた所へのリンクをコピー（直接）' : '註ブロックへのリンクをコピー（間接）';
 }

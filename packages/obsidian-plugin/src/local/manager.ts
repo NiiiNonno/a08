@@ -21,6 +21,8 @@ import type { EditorView } from '@codemirror/view';
 import {
   align,
   anchorQuote,
+  blockReference,
+  draftAnnotationBlock,
   highlightName,
   mapRange,
   metaFromFrontmatter,
@@ -31,6 +33,8 @@ import {
   updateAnnotations,
   type Alignment,
   type AnchorStatus,
+  type AnnotationData,
+  type PageSelector,
   type PdfTextModel,
   type QuoteAnchor,
   type Selector,
@@ -704,22 +708,86 @@ export class LocalAnnotations {
 
   /** ハイライトを押した: 照の設定がオンならリンクをコピーし、カードを見せる（ノート・PDF 共通） */
   highlightClicked(path: string, id: string) {
-    if (this.plugin.settings.copyLink) {
-      void this.copyNoteLink(path, id).catch(e => new Notice(`リンクをコピーできません: ${e instanceof Error ? e.message : e}`));
-    }
+    const anno = this.models.get(path)?.annos.find(a => a.id === id);
+    if (!this.plugin.settings.shouHighlight && anno) void this.plugin.copyAnnotation(anno.notePath, id);
     void this.plugin.localPanel.focusCard(path, id);
   }
 
   /**
-   * 対象（ノート・PDF）の註の、註ノートのブロックへのリンクをコピーする（照と同じリンク）。
-   * ブロック ID がなければ付ける
+   * vault 内のノート・PDF への註の、註を付けた所そのものへのリンク（「直接」のリンク）。
+   * - PDF: [[文書.pdf#page=…&selection=…]]（PDF を開いていなければページだけ）
+   * - ノート: 引用を含むブロックへのリンク [[ノート#^id]]。ブロック ID がなければ付ける（見出しなら [[ノート#見出し]]）
+   * 作れなければ null
    */
-  async copyNoteLink(path: string, id: string): Promise<void> {
-    const anno = this.models.get(path)?.annos.find(a => a.id === id);
-    if (!anno) return;
-    const r = await this.plugin.service.ensureBlockId(anno.notePath, id);
-    const l = await this.plugin.copyBlockLink(r.note.path, r.blockId);
-    new Notice(`照: リンクをコピーしました ${l}`);
+  async directLink(notePath: string, a: AnnotationData): Promise<string | null> {
+    const target = this.resolveUri(a.source, notePath) ?? this.targetsOf(notePath)[0];
+    const file = target ? this.app.vault.getAbstractFileByPath(target) : null;
+    if (!target || !(file instanceof TFile)) return null;
+    const model = await this.ensure(target);
+    const anno = model?.annos.find(x => x.id === String(a.id) && x.notePath === notePath);
+    const found = anno && anno.status !== 'orphan' ? anno : null;
+    if (isPdfPath(target)) {
+      // PDF を開いていなくて位置を出せないときは、ページだけ
+      let sub = found ? this.pdf.linkTarget(target, found.start, found.end) : '';
+      if (!sub) {
+        const page = a.selector.find((s): s is PageSelector => s.type === 'PageSelector');
+        if (page) sub = `#page=${page.index + 1}`;
+      }
+      return this.pdfLink(file, sub);
+    }
+    return found && model ? this.directLinkAt(target, model.text, found.start, found.end) : null;
+  }
+
+  /** 対象（ノート・PDF）の本文 text の start〜end への「直接」のリンク。作れなければ null */
+  async directLinkAt(path: string, text: string, start: number, end: number): Promise<string | null> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return null;
+    if (isPdfPath(path)) return this.pdfLink(file, this.pdf.linkTarget(path, start, end));
+    const ref = await this.addBlockReference(file, text, { start, end });
+    if (!ref) return null;
+    const sub = 'heading' in ref ? `#${ref.heading}` : `#^${ref.blockId}`;
+    return this.app.fileManager.generateMarkdownLink(file, '', sub);
+  }
+
+  private pdfLink(file: TFile, sub: string): string {
+    const folder = this.plugin.service.folder;
+    return `[[${this.app.metadataCache.fileToLinktext(file, folder ? `${folder}/_.md` : '_.md', false)}${sub}]]`;
+  }
+
+  /** 本文 modelText の位置を含むブロックへの参照を作る（ブロック ID がなければノートに書き足す。開いていればエディタで） */
+  private async addBlockReference(file: TFile, modelText: string, anno: { start: number; end: number }) {
+    /** 本文が註の位置を求めたときと違えば、引用文で探し直す */
+    const offsetIn = (text: string) => {
+      if (text === modelText) return anno.start;
+      const exact = modelText.slice(anno.start, anno.end);
+      let best = -1;
+      for (let i = text.indexOf(exact); i >= 0; i = text.indexOf(exact, i + 1)) {
+        if (best < 0 || Math.abs(i - anno.start) < Math.abs(best - anno.start)) best = i;
+      }
+      return best;
+    };
+    const cm = this.editorsOf(file.path)[0];
+    if (cm) {
+      const text = cm.state.doc.toString();
+      const offset = offsetIn(text);
+      const ref = offset >= 0 ? blockReference(text, offset) : null;
+      if (ref && 'blockId' in ref && ref.changed) {
+        // 書き足した所だけを変更として入れる（カーソル位置などを保つ）
+        let from = 0;
+        while (from < text.length && text[from] === ref.text[from]) from++;
+        let tail = 0;
+        while (tail < text.length - from && text[text.length - 1 - tail] === ref.text[ref.text.length - 1 - tail]) tail++;
+        cm.dispatch({ changes: { from, to: text.length - tail, insert: ref.text.slice(from, ref.text.length - tail) } });
+      }
+      return ref;
+    }
+    let ref: ReturnType<typeof blockReference> = null;
+    await this.app.vault.process(file, data => {
+      const offset = offsetIn(data);
+      ref = offset >= 0 ? blockReference(data, offset) : null;
+      return ref && 'blockId' in ref ? ref.text : data;
+    });
+    return ref as ReturnType<typeof blockReference>;
   }
 
   rememberSelection(r: SourceRange) {
@@ -769,11 +837,29 @@ export class LocalAnnotations {
     return note.path;
   }
 
-  /** 註（chu）・照（sho）を作る */
+  /**
+   * 註（chu）・照（sho）を作る。
+   * 照をハイライトとして使わない設定で、コピーするのが間接のリンクでなければ、照は註を作らずにコピーだけする
+   */
   async create(kind: 'chu' | 'sho', r: SourceRange): Promise<void> {
     const ident = this.noteIdentity(r.path);
     if (!ident) return;
     const { link, title } = ident;
+    const { shouHighlight, linkKind } = this.plugin.settings;
+    if (kind === 'sho' && !shouHighlight && linkKind !== 'indirect') {
+      try {
+        if (linkKind === 'yaml') {
+          await this.plugin.copyText(draftAnnotationBlock(link, this.selectorsFor(r.path, r.text, r.start, r.end)), '註ブロックをコピーしました（YAML）');
+          return;
+        }
+        const direct = await this.directLinkAt(r.path, r.text, r.start, r.end);
+        if (!direct) throw new Error('この位置へのリンクを作れません');
+        await this.plugin.copyText(direct, 'リンクをコピーしました（直接）');
+      } catch (e) {
+        new Notice(`コピーできません: ${e instanceof Error ? e.message : e}`);
+      }
+      return;
+    }
     const notePath = this.notesFor(r.path)[0];
     const res = await this.plugin.service.createAnnotation({
       uris: [link],
@@ -785,10 +871,7 @@ export class LocalAnnotations {
     this.pendingLinks.set(r.path, res.note.path);
     this.invalidateLinks();
     await this.load(r.path);
-    if (kind === 'sho' && res.blockId && this.plugin.settings.copyLink) {
-      const l = await this.plugin.copyBlockLink(res.note.path, res.blockId);
-      new Notice(`照: リンクをコピーしました ${l}`);
-    }
+    if (kind === 'sho' && !shouHighlight) await this.plugin.copyAnnotation(res.note.path, res.id);
     if (kind === 'chu') await this.plugin.localPanel.editComment(res.note.path, res.id);
   }
 
@@ -932,7 +1015,6 @@ export class LocalAnnotations {
   decorateCard(card: HTMLElement, notePath: string, id: string) {
     card.dataset.notePath = notePath;
     card.querySelector('.obsidiannot-local-status')?.remove();
-    card.querySelector('.obsidiannot-pdf-link')?.remove();
     card.querySelector('.obsidiannot-original')?.remove();
     card.removeClass('is-orphan', 'is-tentative');
     const found = this.findAnno(notePath, id);
@@ -942,27 +1024,6 @@ export class LocalAnnotations {
       const meta = card.querySelector('.obsidiannot-meta');
       const orig = meta?.createSpan({ cls: 'obsidiannot-original', text: '書き換えあり' });
       if (orig) setTooltip(orig, `元の引用: ${anno.original}`);
-    }
-    if (found.model.pdf && anno.status !== 'orphan') {
-      const meta = card.querySelector('.obsidiannot-meta');
-      const b = meta?.createEl('button', {
-        cls: 'obsidiannot-pdf-link clickable-icon',
-      });
-      if (b) {
-        setIcon(b, 'link');
-        setTooltip(b, 'PDF の該当箇所へのリンクをコピー');
-        // 上の一行の左端に置く
-        meta!.prepend(b);
-      }
-      b?.addEventListener('mousedown', ev => {
-        ev.preventDefault();
-        ev.stopPropagation();
-      });
-      b?.addEventListener('click', ev => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        void this.copyPdfLink(found.model.path, anno);
-      });
     }
     if (anno.status !== 'orphan' && anno.status !== 'tentative') return;
     card.addClass(anno.status === 'orphan' ? 'is-orphan' : 'is-tentative');
@@ -983,17 +1044,6 @@ export class LocalAnnotations {
     };
     if (anno.status === 'tentative') button('ここで確定', '推定した位置を正しい位置として記録します', () => this.confirm(notePath, id));
     button('選択範囲に再配置', '本文で選んだ範囲を、この註の位置にします', () => this.relocate(notePath, id));
-  }
-
-  /** PDF の該当箇所へのリンク（[[論文.pdf#page=3&selection=…]]）をコピーする */
-  private async copyPdfLink(path: string, anno: Anno) {
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) return;
-    const folder = this.plugin.service.folder;
-    const name = this.app.metadataCache.fileToLinktext(file, folder ? `${folder}/_.md` : '_.md', false);
-    const link = `[[${name}${this.pdf.linkTarget(path, anno.start, anno.end)}]]`;
-    await navigator.clipboard.writeText(link);
-    new Notice(`リンクをコピーしました ${link}`);
   }
 
   private redecorateCards(notePaths: string[]) {

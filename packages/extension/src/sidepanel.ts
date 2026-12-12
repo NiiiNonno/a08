@@ -11,9 +11,10 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
-import { normalizeUri, parseNote, quoteOf, textFragmentUrl, type MathStyles, type NoteView, type TextQuoteSelector, type ThemeInfo } from '@a08/core';
+import { DEFAULT_LINK_KIND, isLinkKind, normalizeUri, parseNote, type MathStyles, type NoteView, type ThemeInfo } from '@a08/core';
 import { isScriptableUrl, rpc, type Broadcast, type ConnectionStatus, type ContentMessage, type PageInfo, type PanelMessage } from './messages.ts';
 import { icon, iconHtml } from './icons.ts';
+import { annotationClip, copyLabel, writeClipboard } from './copy.ts';
 import { FALLBACK_CSS, PANEL_CSS } from './sidepanel-view-css.ts';
 
 const NAME = chrome.i18n.getMessage('extName') || 'Obsidiannot';
@@ -467,11 +468,11 @@ viewEl.addEventListener('click', e => {
     return;
   }
   const card = target.closest<HTMLElement>('.obsidiannot-card[data-annotation-id]');
-  const copyBtn = target.closest<HTMLElement>('.obsidiannot-web-link');
+  const copyBtn = target.closest<HTMLElement>('.obsidiannot-copy-link');
   if (card && copyBtn) {
     // Obsidian で描いたボタンにはクリック処理が付いてこないので、ここで扱う
     e.preventDefault();
-    void copyFragmentLink(card.dataset.annotationId!, copyBtn);
+    void copyFromCard(card.dataset.annotationId!, copyBtn);
     return;
   }
   if (card) {
@@ -481,24 +482,27 @@ viewEl.addEventListener('click', e => {
   }
 });
 
-/** ページの該当箇所へのリンク（#:~:text=）をコピーし、ボタンを一時的にチェックの印にする */
-async function copyFragmentLink(id: string, button: HTMLElement) {
-  const a = state.note?.annotations.find(x => x.id === id);
-  if (!a?.source) return;
-  const q = a.selector.find((s): s is TextQuoteSelector => s.type === 'TextQuoteSelector');
-  const url = textFragmentUrl(a.source, quoteOf(a), q?.prefix, q?.suffix);
+/** 註をコピーし（種類は Obsidian 側の設定に従う）、ボタンを一時的にチェックの印にする */
+async function copyFromCard(id: string, button: HTMLElement) {
+  const note = state.note;
+  if (!note) return;
+  const o = state.status.options?.linkKind;
+  const kind = isLinkKind(o) ? o : DEFAULT_LINK_KIND;
+  let text: string;
   try {
-    await navigator.clipboard.writeText(url);
+    const clip = await annotationClip(note, id, kind);
+    text = clip.text;
+    if (!(await writeClipboard(clip.text, clip.data))) throw new Error('クリップボードに書けません');
   } catch (err) {
-    alert(`リンクをコピーできません: ${err instanceof Error ? err.message : err}`);
+    alert(`コピーできません: ${err instanceof Error ? err.message : err}`);
     return;
   }
   const original = [...button.childNodes];
   button.replaceChildren(icon('check', 14));
-  button.title = `コピーしました ${url}`;
+  button.title = `コピーしました ${text}`;
   setTimeout(() => {
     button.replaceChildren(...original);
-    button.title = 'ページの該当箇所へのリンクをコピー';
+    button.title = copyLabel(kind);
   }, 1200);
 }
 

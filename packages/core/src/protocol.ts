@@ -5,6 +5,7 @@
  * - 拡張 → プラグイン: Request（id 付き）。プラグインは同じ id で Response を返す
  * - プラグイン → 拡張: Event（id なし）
  */
+import { DEFAULT_LINK_KIND, type LinkKind } from './link-copy.ts';
 import type { AnnotationData, Selector } from './types.ts';
 import type { StyleConfig } from './styles.ts';
 
@@ -52,11 +53,16 @@ export type Appearance = {
 
 /** Obsidian 側の設定のうち、ブラウザにも効くもの */
 export type HostOptions = {
-  /** 照・既存のハイライトのクリックで、註ノートのブロックへのリンクをコピーする */
+  /**
+   * 照・既存のハイライトのクリックで、リンクをコピーする（プラグインの設定「照をハイライトとして使う」の逆）。
+   * コピーするのが間接のリンクでなければ、照は註（カード）を作らずにコピーだけする
+   */
   copyLink: boolean;
+  /** コピーするリンクの種類（古いプラグインでは来ないので、なければ間接） */
+  linkKind?: LinkKind;
 };
 
-export const DEFAULT_HOST_OPTIONS: HostOptions = { copyLink: true };
+export const DEFAULT_HOST_OPTIONS: HostOptions = { copyLink: true, linkKind: DEFAULT_LINK_KIND };
 
 export type RequestMap = {
   /** 接続維持（MV3 の service worker は通信がないと止まる） */

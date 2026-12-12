@@ -7,27 +7,30 @@
  */
 import { TextModel, anchor, describe, ignoreSelectors, type IgnoreFn } from '@a08/core/anchoring';
 import {
-  CANVAS_CLIPBOARD_TYPE,
+  DEFAULT_LINK_KIND,
   DEFAULT_STYLES,
+  draftAnnotationBlock,
   DEFAULT_HOST_OPTIONS,
   HIGHLIGHT_PREFIX,
   accentColor,
   buildHighlightCss,
-  canvasClipboardData,
   highlightName,
+  isLinkKind,
   normalizeUri,
   displayQuote,
   quoteOf,
   styleIndicesForTags,
-  writeClipboardData,
+  webDirectLink,
   type AnnotationView,
   type HostOptions,
+  type LinkKind,
   type NoteView,
   type Selector,
   type StyleConfig,
 } from '@a08/core';
 import { loadSettings, rpc, type ConnectionStatus, type ContentMessage, type PageInfo, type PanelMessage } from './messages.ts';
 import { UI_CSS } from './content-ui.ts';
+import { annotationClip, writeClipboard } from './copy.ts';
 import { iconHtml } from './icons.ts';
 
 /**
@@ -83,6 +86,7 @@ const state = {
   pendingScroll: null as string | null,
   connected: false,
   copyLink: true,
+  linkKind: DEFAULT_LINK_KIND as LinkKind,
 };
 
 // ---------------------------------------------------------------- ページ情報
@@ -433,16 +437,27 @@ function closeEditor() {
 }
 
 async function save(selector: Selector[], comment: string, shou = false) {
+  // 追跡用パラメータなどは除いて記録する
+  const source = /^https?:/i.test(state.url) ? normalizeUri(state.url) : state.url;
+  // 照でコピーするのが間接のリンクでなければ、註（ハイライト）は作らずにコピーだけする
+  if (shou && state.copyLink && state.linkKind !== 'indirect') {
+    const yaml = state.linkKind === 'yaml';
+    const text = yaml ? draftAnnotationBlock(source, selector) : webDirectLink(source, selector);
+    const message = yaml ? '註ブロックをコピーしました（YAML）' : 'リンクをコピーしました（直接）';
+    if (await writeClipboard(text)) showToast(message, false, text);
+    else showToast('クリップボードに書けません', true, text);
+    return true;
+  }
   try {
     const { note, id, link } = await rpc('createAnnotation', {
       uris: state.uris,
       title: state.title,
-      // 追跡用パラメータなどは除いて記録する
-      source: /^https?:/i.test(state.url) ? normalizeUri(state.url) : state.url,
+      source,
       selector,
       comment,
       path: state.note?.path,
-      blockId: shou && state.copyLink,
+      // 間接のリンクは、作るときにブロック ID を付けてもらって受け取る
+      blockId: shou && state.copyLink && state.linkKind === 'indirect',
     });
     setNote(note);
     state.focusId = id;
@@ -454,7 +469,7 @@ async function save(selector: Selector[], comment: string, shou = false) {
       }
     }, 1200);
     toPanel({ kind: 'focusAnnotation', id, path: note.path });
-    if (link) await copyLink(link, note, id);
+    if (shou && state.copyLink) await copyAnnotation(note, id, link);
     else showToast('保存しました');
     return true;
   } catch (e) {
@@ -465,46 +480,22 @@ async function save(selector: Selector[], comment: string, shou = false) {
 
 // ---------------------------------------------------------------- 照（リンクのコピー）
 
-/**
- * クリップボードに書く。data があれば（キャンバス用のデータなど）一緒に入れる。
- * 独自の形式は copy イベントでしか書けないので、まずそれを試す
- */
-async function writeClipboard(text: string, data: Record<string, string> = {}): Promise<boolean> {
-  const all = { 'text/plain': text, ...data };
-  if (Object.keys(data).length && writeClipboardData(document, all)) return true;
+/** 註をコピーする（種類は Obsidian 側の設定に従う）。link は照で受け取った間接のリンク */
+async function copyAnnotation(note: NoteView, id: string, link?: string) {
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // http のページなどでは使えないので、拡張側（offscreen document）で書く
-    try {
-      return Boolean(await chrome.runtime.sendMessage({ kind: 'copyText', text, data: all }));
-    } catch {
-      return false;
-    }
-  }
-}
-
-/** 照のリンクをコピーする。キャンバス用のデータ（註ブロックを出すカード）も一緒に入れる */
-async function copyLink(link: string, note?: NoteView, id?: string) {
-  const blockId = note?.annotations.find(a => a.id === id)?.blockId;
-  const data: Record<string, string> = note && blockId ? { [CANVAS_CLIPBOARD_TYPE]: canvasClipboardData(note.path, blockId) } : {};
-  const ok = await writeClipboard(link, data);
-  if (ok) showToast('リンクをコピーしました', false, link);
-  else showToast('クリップボードに書けません', true, link);
-}
-
-/** 既存の註のハイライトをクリックしたとき: ブロック ID を付けてリンクをコピー */
-async function copyLinkFor(id: string) {
-  const note = state.note;
-  if (!note) return;
-  try {
-    const r = await rpc('linkToAnnotation', { path: note.path, id });
-    if (r.note.version !== state.note?.version) setNote(r.note);
-    await copyLink(r.link, r.note, id);
+    const clip = await annotationClip(note, id, state.linkKind, link);
+    if (clip.note.version !== state.note?.version && clip.note.path === state.note?.path) setNote(clip.note);
+    const ok = await writeClipboard(clip.text, clip.data);
+    if (ok) showToast(clip.message, false, clip.text);
+    else showToast('クリップボードに書けません', true, clip.text);
   } catch (e) {
-    showToast(`リンクを作れません: ${e instanceof Error ? e.message : e}`, true);
+    showToast(`コピーできません: ${e instanceof Error ? e.message : e}`, true);
   }
+}
+
+/** 既存の註のハイライトをクリックしたとき */
+async function copyLinkFor(id: string) {
+  if (state.note) await copyAnnotation(state.note, id);
 }
 
 adder.addEventListener('mousedown', e => e.preventDefault());
@@ -908,15 +899,21 @@ async function init() {
   }
 }
 
-/** Obsidian 側の設定（照でリンクをコピーするか）。古いプラグインで来なければ既定値 */
+/** Obsidian 側の設定（照でリンクをコピーするか・コピーするリンクの種類）。古いプラグインで来なければ既定値 */
 function applyOptions(o: HostOptions | undefined) {
   state.copyLink = (o ?? DEFAULT_HOST_OPTIONS).copyLink;
+  state.linkKind = isLinkKind(o?.linkKind) ? o.linkKind : DEFAULT_LINK_KIND;
   updateAdderTitles();
 }
 
 function updateAdderTitles() {
   const shou = $<HTMLButtonElement>('.b-shou');
-  shou.dataset.tip = state.copyLink ? '照（ハイライトしてリンクをコピー）' : '照（ハイライト）';
+  const what = state.linkKind === 'yaml' ? '註ブロック' : 'リンク';
+  shou.dataset.tip = !state.copyLink
+    ? '照（ハイライト）'
+    : state.linkKind === 'indirect'
+      ? `照（ハイライトして${what}をコピー）`
+      : `照（${what}をコピー）`;
   shou.setAttribute('aria-label', shou.dataset.tip);
 }
 

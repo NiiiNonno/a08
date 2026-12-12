@@ -8,6 +8,7 @@ import type { LocalAnnotations, SourceRange } from './manager.ts';
 
 export class SelectionAdder {
   private el: HTMLElement | null = null;
+  private shouButton: HTMLElement | null = null;
   private current: SourceRange | null = null;
   private timer: number | undefined;
 
@@ -69,6 +70,7 @@ export class SelectionAdder {
       this.el = document.body.createDiv({ cls: 'obsidiannot-adder' });
       const button = (icon: string, label: string, kind: 'chu' | 'sho') => {
         const b = this.el!.createEl('button');
+        if (kind === 'sho') this.shouButton = b;
         setTooltip(b, label);
         setIcon(b, icon);
         // 押したときに選択範囲が外れないように
@@ -83,8 +85,10 @@ export class SelectionAdder {
         });
       };
       button('message-square-quote', '註（コメントを付ける）', 'chu');
-      button('star', '照（ハイライトしてリンクをコピー）', 'sho');
+      button('star', this.plugin.shouLabel(), 'sho');
     }
+    // 照の説明は設定で変わる
+    if (this.shouButton) setTooltip(this.shouButton, this.plugin.shouLabel());
     const el = this.el;
     el.style.display = 'flex';
     const w = el.offsetWidth || 90;
