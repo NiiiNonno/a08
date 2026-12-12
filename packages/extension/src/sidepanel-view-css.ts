@@ -53,9 +53,10 @@ export const PANEL_CSS = `
 :host { display: block; position: relative; }
 /*
  * Obsidian の画面全体のレイアウト用の指定（高さ固定・スクロール・非表示・変形など）を外し、
- * パネルの main でスクロールさせる
+ * パネルの main でスクロールさせる。
+ * 外側（#preview・#content）だけに効かせる。埋め込みの中の .markdown-preview-view などには効かせない
  */
-.obsidiannot-root, .obsidiannot-body, .markdown-preview-view, .markdown-preview-sizer {
+.obsidiannot-root, .obsidiannot-body, #preview, #content {
   display: block !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -74,8 +75,10 @@ export const PANEL_CSS = `
   background: transparent !important;
 }
 .obsidiannot-body { user-select: text; -webkit-user-select: text; }
-.markdown-preview-view { padding: 4px 14px 40px !important; }
-.markdown-preview-sizer { max-width: none !important; min-height: 0 !important; padding-bottom: 0 !important; margin: 0 !important; }
+#preview { padding: 4px 14px 40px !important; }
+#content { max-width: none !important; min-height: 0 !important; padding-bottom: 0 !important; margin: 0 !important; }
+/* 埋め込みを含むので <div> に置き換えた段落（<p> の中に <div> は置けない）。<p> と同じ間隔にする */
+.markdown-rendered div.obsidiannot-p { margin-block: var(--p-spacing, 1em); }
 .markdown-rendered img { max-width: 100%; }
 .markdown-rendered math[display="block"] { display: block math; margin: 0.8em 0; overflow-x: auto; overflow-y: hidden; }
 .markdown-rendered img[data-obsidiannot-resource]:not([src]) { min-width: 2em; min-height: 1em; background: var(--bg2); }

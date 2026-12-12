@@ -50,6 +50,7 @@ import { SelectionAdder } from './local/adder.ts';
 import { localEditorExtension, preparseExtension } from './local/editor.ts';
 import { isPdfView } from './local/pdf.ts';
 import { buildLocalCss } from './local/styles.ts';
+import { blockParagraphsToDivs } from './paragraphs.ts';
 import { collectMathStyles, mathToMathML, tagMathSources } from './math.ts';
 
 type Settings = {
@@ -507,6 +508,7 @@ export default class ObsidiannotPlugin extends Plugin {
       }
       this.fillCalloutIcons(el);
       this.markResources(el, path);
+      blockParagraphsToDivs(el);
       // 数式は、Obsidian と同じ CSS とフォントを一緒に送る。送れないときは MathML にする
       let math: MathStyles | undefined;
       if (el.querySelector('mjx-container')) {
