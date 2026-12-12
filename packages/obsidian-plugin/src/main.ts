@@ -47,7 +47,7 @@ import { collectAppearance } from './appearance.ts';
 import { LocalAnnotations } from './local/manager.ts';
 import { LocalPanel } from './local/panel.ts';
 import { SelectionAdder } from './local/adder.ts';
-import { localEditorExtension } from './local/editor.ts';
+import { localEditorExtension, preparseExtension } from './local/editor.ts';
 import { isPdfView } from './local/pdf.ts';
 import { buildLocalCss } from './local/styles.ts';
 import { collectMathStyles, mathToMathML, tagMathSources } from './math.ts';
@@ -240,6 +240,7 @@ export default class ObsidiannotPlugin extends Plugin {
   /** vault 内のノートへの註（ハイライト・サイドバー・選択時のボタン） */
   private setupLocal() {
     const local = this.local;
+    this.registerEditorExtension(preparseExtension(path => this.service.isNotePath(path)));
     this.registerEditorExtension(
       localEditorExtension({
         attached: (view, path) => local.editorAttached(view, path),

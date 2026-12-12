@@ -6,6 +6,7 @@ import { setTooltip } from 'obsidian';
 import { parse as parseYaml } from 'yaml';
 import {
   accentColor,
+  annotationTags,
   displayQuote,
   joinPdfLines,
   parseNote,
@@ -77,11 +78,8 @@ export function renderCard(source: string, el: HTMLElement, ctx: CardContext) {
   a.id = String(a.id);
   a.selector = Array.isArray(a.selector) ? a.selector : [];
 
-  let tags: string[] = [];
-  if (ctx.noteText) {
-    const found = parseNote(ctx.noteText).annotations.find(x => x.id === a.id);
-    if (found) tags = found.tags;
-  }
+  // カードごとにノート全体の YAML を読むと、註の多いノートで重いので、タグだけを取る
+  const tags = (ctx.noteText && annotationTags(ctx.noteText, a.id)) || [];
   const card = el.createDiv({ cls: 'obsidiannot-card' });
   card.dataset.annotationId = a.id;
 

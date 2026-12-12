@@ -7,6 +7,7 @@
  */
 import { StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { editorInfoField } from 'obsidian';
 import { CONTEXT_LENGTH, type AnchorStatus } from '@a08/core';
 
@@ -123,4 +124,29 @@ export function localEditorExtension(hooks: EditorHooks, idleMs = 1500): Extensi
     },
   );
   return [annoField, plugin];
+}
+
+/**
+ * 註ノートを開いたら、構文解析を最後まで済ませておく。
+ * ライブプレビューは解析を少しずつ進めるので、速くスクロールすると、まだ解析していない所の
+ * ```obsidiannot がただの文字として見え、追いついたところでカードに変わってかくつく。
+ * 先に解析しておけば、カードは画面に入る前に描かれる（7 万字ほどのノートで 15ms ほど）
+ */
+export function preparseExtension(isNote: (path: string) => boolean, timeoutMs = 500): Extension {
+  return ViewPlugin.fromClass(
+    class {
+      constructor(view: EditorView) {
+        this.run(view);
+      }
+      update(u: ViewUpdate) {
+        if (u.docChanged || u.viewportChanged) this.run(u.view);
+      }
+      run(view: EditorView) {
+        const len = view.state.doc.length;
+        if (syntaxTree(view.state).length >= len) return;
+        const path = editorPath(view);
+        if (path && isNote(path)) ensureSyntaxTree(view.state, len, timeoutMs);
+      }
+    },
+  );
 }

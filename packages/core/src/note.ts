@@ -104,22 +104,26 @@ export function metaFromFrontmatter(fm: Record<string, unknown>): NoteMeta {
   return { titles: [...new Set(titles)], uris: [...new Set(uris)] };
 }
 
-export function parseNote(text: string): ParsedNote {
-  const lines = splitLines(text);
-  const frontmatter = parseFrontmatter(text);
-  const meta = metaFromFrontmatter(frontmatter);
+/** 註ブロック 1 つと、そのコメントの範囲（行番号） */
+type ScannedBlock = {
+  /** フェンスの開きと閉じの行 */
+  start: number;
+  end: number;
+  /** フェンスの中身の行 */
+  body: string[];
+  blockId?: string;
+  /** ブロック（と ^id 行）の最後の行 */
+  head: number;
+  /** コメントの最初と最後の行（コメントがなければ first > last） */
+  first: number;
+  last: number;
+};
+
+/**
+ * ノートの中の註ブロックと、それぞれのコメントの範囲を探す（YAML は読まない）。
+ */
+function scanNote(lines: string[]): ScannedBlock[] {
   const fmRange = frontmatterRange(lines);
-
-  // 行頭オフセット
-  const lineStart: number[] = [];
-  {
-    let off = 0;
-    for (const l of lines) {
-      lineStart.push(off);
-      off += l.length + 1;
-    }
-  }
-
   type Block = { start: number; end: number; body: string[] };
   const blocks: Block[] = [];
   /** コメントを切る行（見出し・区切り線） */
@@ -185,10 +189,7 @@ export function parseNote(text: string): ParsedNote {
     if (THEMATIC_BREAK_RE.test(l)) headings.add(i);
   }
 
-  const annotations: ParsedAnnotation[] = [];
-  const broken: BrokenAnnotation[] = [];
-
-  blocks.forEach((b, idx) => {
+  return blocks.map((b, idx) => {
     const limit = idx + 1 < blocks.length ? blocks[idx + 1].start : lines.length;
     // 直後の ^id 行（ブロック ID）
     const idMatch = b.end + 1 < limit ? lines[b.end + 1].replace(/\r$/, '').match(BLOCK_ID_RE) : null;
@@ -200,28 +201,54 @@ export function parseNote(text: string): ParsedNote {
     while (last > head && lines[last].trim() === '') last--;
     let first = head + 1;
     while (first <= last && lines[first].trim() === '') first++;
-    const comment = first <= last ? lines.slice(first, last + 1).join('\n') : '';
+    return { ...b, ...(idMatch ? { blockId: idMatch[1] } : {}), head, first, last };
+  });
+}
 
+function commentOf(lines: string[], b: ScannedBlock): string {
+  return b.first <= b.last ? lines.slice(b.first, b.last + 1).join('\n') : '';
+}
+
+export function parseNote(text: string): ParsedNote {
+  const lines = splitLines(text);
+  const frontmatter = parseFrontmatter(text);
+  const meta = metaFromFrontmatter(frontmatter);
+
+  // 行頭オフセット
+  const lineStart: number[] = [];
+  {
+    let off = 0;
+    for (const l of lines) {
+      lineStart.push(off);
+      off += l.length + 1;
+    }
+  }
+
+  const annotations: ParsedAnnotation[] = [];
+  const broken: BrokenAnnotation[] = [];
+
+  for (const b of scanNote(lines)) {
+    const comment = commentOf(lines, b);
     let data: unknown;
     try {
       data = parseYaml(b.body.join('\n'));
     } catch (e) {
       broken.push({ startLine: b.start, error: String(e) });
-      return;
+      continue;
     }
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       broken.push({ startLine: b.start, error: 'not a mapping' });
-      return;
+      continue;
     }
     const d = data as Record<string, unknown>;
     if (typeof d.id !== 'string' && typeof d.id !== 'number') {
       broken.push({ startLine: b.start, error: 'missing id' });
-      return;
+      continue;
     }
     const selector = Array.isArray(d.selector)
       ? (d.selector as Selector[]).filter(s => s && typeof s === 'object' && 'type' in s)
       : [];
-    const endLine = last;
+    const endLine = b.last;
     annotations.push({
       ...d,
       id: String(d.id),
@@ -232,15 +259,49 @@ export function parseNote(text: string): ParsedNote {
       tags: extractTags(comment),
       startLine: b.start,
       blockEndLine: b.end,
-      ...(idMatch ? { blockId: idMatch[1] } : {}),
-      headEndLine: head,
+      ...(b.blockId ? { blockId: b.blockId } : {}),
+      headEndLine: b.head,
       endLine,
       startOffset: lineStart[b.start],
       endOffset: lineStart[endLine] + lines[endLine].length,
     });
-  });
+  }
 
   return { ...meta, frontmatter, annotations, broken };
+}
+
+/** 註ブロックの id（YAML の一番上の id:）。ふつうの書き方でなければ、そのブロックだけ YAML として読む */
+function blockAnnotationId(body: string[]): string | null {
+  for (const raw of body) {
+    const m = raw.replace(/\r$/, '').match(/^id:[ \t]*(.*?)[ \t]*$/);
+    if (!m) continue;
+    const v = m[1];
+    // 英数字・-・_ だけの値（数字で始まるもの、true・null などは YAML に任せる）
+    if (/^[A-Za-z_-][A-Za-z0-9_-]+$/.test(v) && !/^(true|false|null)$/i.test(v)) return v;
+    const single = v.match(/^'((?:[^']|'')*)'$/);
+    if (single) return single[1].replace(/''/g, "'");
+    const double = v.match(/^"([^"\\]*)"$/);
+    if (double) return double[1];
+    break;
+  }
+  try {
+    const d = parseYaml(body.join('\n')) as { id?: unknown } | null;
+    return typeof d?.id === 'string' || typeof d?.id === 'number' ? String(d.id) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 註 id のコメントのタグ（parseNote(text) のその註の tags と同じ）。見つからなければ null。
+ * 註ブロックの YAML は（id がふつうの書き方なら）読まないので、parseNote より軽い
+ */
+export function annotationTags(text: string, id: string): string[] | null {
+  const lines = splitLines(text);
+  for (const b of scanNote(lines)) {
+    if (blockAnnotationId(b.body) === id) return extractTags(commentOf(lines, b));
+  }
+  return null;
 }
 
 /** フェンスに使うバッククォート列（本文中の ``` より長くする） */

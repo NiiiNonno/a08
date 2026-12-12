@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addToFrontmatter,
+  annotationTags,
   appendAnnotation,
   createNoteContent,
   ensureBlockId,
@@ -66,6 +67,23 @@ describe('note', () => {
     ]);
     expect(note.annotations[1].tags).toEqual(['疑問']);
     expect(note.annotations[0].endLine).toBe(10);
+  });
+
+  it('finds the tags of one annotation without parsing every block', () => {
+    const md = [
+      '---', 'titles: [T]', '---',
+      '```obsidiannot', 'id: -zMq_a1', 'selector: []', '```', '^b1', 'first #甲', '',
+      '```obsidiannot', "source: s", "id: 'it''s'", '```', 'second #乙 #丙',
+      '```obsidiannot', 'id: "dq"', '```', 'third',
+      '```obsidiannot', 'id: 0012', '```', 'numeric #丁',
+      '```obsidiannot', 'id: plain # note', '```', 'commented #戊',
+      '## 見出し', '#外',
+    ].join('\n');
+    const parsed = parseNote(md).annotations;
+    expect(parsed.map(a => a.id)).toEqual(['-zMq_a1', "it's", 'dq', '12', 'plain']);
+    for (const a of parsed) expect(annotationTags(md, a.id)).toEqual(a.tags);
+    expect(annotationTags(md, '-zMq_a1')).toEqual(['甲']);
+    expect(annotationTags(md, 'missing')).toBeNull();
   });
 
   it('ends a comment at a thematic break or an underlined heading', () => {
