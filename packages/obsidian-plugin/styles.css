@@ -44,6 +44,36 @@
   color: var(--text-faint);
   font-size: 0.9em;
 }
+/* 長い引用は決めた行数までに縮める（--obsidiannot-quote-lines）。はみ出すときは末尾にリーダ（…）を出し、押すと全文を出す */
+.obsidiannot-card .obsidiannot-quote.is-clamped {
+  position: relative;
+  max-height: calc(var(--obsidiannot-quote-lines, 3) * 1lh);
+  overflow: hidden;
+}
+.obsidiannot-card .obsidiannot-quote-more {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 1lh;
+  margin: 0;
+  padding: 0 0.2em 0 1.6em;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  /* 下の文字が透けないよう、カードの背景で覆う */
+  background: linear-gradient(to right, transparent, var(--background-secondary) 1.4em);
+  color: var(--text-muted);
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.obsidiannot-card .obsidiannot-quote-more:hover {
+  color: var(--text-normal);
+}
+.obsidiannot-card .obsidiannot-quote.is-clamped.is-overflowing .obsidiannot-quote-more {
+  display: block;
+}
 /* 副次的な情報は上に一行で。長ければ出典名を省略し、改行しない */
 .obsidiannot-card .obsidiannot-meta {
   display: flex;

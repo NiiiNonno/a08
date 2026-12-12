@@ -67,6 +67,8 @@ type Settings = {
   stylesYaml: string;
   /** 註カードに引用の前後の文脈を出す */
   showContext: boolean;
+  /** 註カードの引用を表示する行数の上限（0 なら制限なし） */
+  quoteLines: number;
   /** vault 内のノートへの註ノートの名前に付ける末尾（「ノート名 - local」） */
   localSuffix: string;
   /**
@@ -84,6 +86,7 @@ const DEFAULTS: Settings = {
   folder: 'obsidiannot',
   stylesYaml: DEFAULT_STYLES_YAML,
   showContext: false,
+  quoteLines: 3,
   localSuffix: ' - local',
   shouHighlight: false,
   linkKind: DEFAULT_LINK_KIND,
@@ -174,6 +177,7 @@ export default class ObsidiannotPlugin extends Plugin {
         styles: this.styles,
         dark: document.body.classList.contains('theme-dark'),
         showContext: this.settings.showContext,
+        quoteLines: this.settings.quoteLines,
         onReveal: a => this.reveal(ctx.sourcePath, a),
         decorate: (card, a) => {
           this.addLinkButton(card, ctx.sourcePath, a);
@@ -794,6 +798,7 @@ export default class ObsidiannotPlugin extends Plugin {
     this.settings = { ...DEFAULTS, ...rest };
     if (saved?.shouHighlight === undefined && typeof copyLink === 'boolean') this.settings.shouHighlight = !copyLink;
     if (!isLinkKind(this.settings.linkKind)) this.settings.linkKind = DEFAULT_LINK_KIND;
+    if (!Number.isInteger(this.settings.quoteLines) || this.settings.quoteLines < 0) this.settings.quoteLines = DEFAULTS.quoteLines;
   }
 
   async saveSettings() {
@@ -922,6 +927,21 @@ class ObsidiannotSettingTab extends PluginSettingTab {
           p.refreshViews(false);
         }),
       );
+
+    new Setting(containerEl)
+      .setName('引用を表示する行数')
+      .setDesc('註カードの引用をこの行数までに縮めて表示し、末尾の「…」を押すと全文を出します。0 なら縮めません。')
+      .addText(t => {
+        t.inputEl.type = 'number';
+        t.inputEl.min = '0';
+        t.setPlaceholder(String(DEFAULTS.quoteLines)).setValue(String(p.settings.quoteLines)).onChange(async v => {
+          const n = Number(v);
+          if (v.trim() === '' || !Number.isInteger(n) || n < 0) return;
+          p.settings.quoteLines = n;
+          await p.saveSettings();
+          p.refreshViews(false);
+        });
+      });
 
     new Setting(containerEl).setName('ハイライトのスタイル').setHeading();
     const desc = containerEl.createDiv({ cls: 'setting-item-description' });

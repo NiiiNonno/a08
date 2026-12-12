@@ -38,6 +38,10 @@ export const FALLBACK_CSS = `
   margin: 1.4em 0 0.35em;
 }
 .obsidiannot-card .obsidiannot-quote { margin: 0; padding: 0; border: none; color: var(--muted); white-space: pre-wrap; }
+.obsidiannot-card .obsidiannot-quote.is-clamped { position: relative; max-height: calc(var(--obsidiannot-quote-lines, 3) * 1lh); overflow: hidden; }
+.obsidiannot-card .obsidiannot-quote-more { display: none; position: absolute; right: 0; bottom: 0; height: 1lh; margin: 0; padding: 0 0.2em 0 1.6em; border: none; border-radius: 0; box-shadow: none; background: linear-gradient(to right, transparent, var(--background-secondary, var(--bg2)) 1.4em); color: var(--muted); font: inherit; line-height: inherit; cursor: pointer; }
+.obsidiannot-card .obsidiannot-quote-more:hover { color: var(--fg); }
+.obsidiannot-card .obsidiannot-quote.is-clamped.is-overflowing .obsidiannot-quote-more { display: block; }
 .obsidiannot-card .obsidiannot-context { color: var(--faint); font-size: 0.9em; }
 .obsidiannot-card .obsidiannot-meta { display: flex; flex-wrap: nowrap; gap: 8px; color: var(--faint); font-size: 11px; margin-bottom: 2px; align-items: center; overflow: hidden; white-space: nowrap; }
 .obsidiannot-card .obsidiannot-meta > * { flex-shrink: 0; }

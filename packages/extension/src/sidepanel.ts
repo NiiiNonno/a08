@@ -11,7 +11,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
-import { DEFAULT_LINK_KIND, isLinkKind, normalizeUri, parseNote, type MathStyles, type NoteView, type ThemeInfo } from '@a08/core';
+import { DEFAULT_LINK_KIND, handleQuoteMoreClick, isLinkKind, normalizeUri, parseNote, watchQuoteClamps, type MathStyles, type NoteView, type ThemeInfo } from '@a08/core';
 import { isScriptableUrl, rpc, type Broadcast, type ConnectionStatus, type ContentMessage, type PageInfo, type PanelMessage } from './messages.ts';
 import { icon, iconHtml } from './icons.ts';
 import { annotationClip, copyLabel, writeClipboard } from './copy.ts';
@@ -433,6 +433,8 @@ async function renderView(force = false) {
   for (const el of viewEl.querySelectorAll<HTMLElement>('[aria-label]:not([title])')) el.title = el.getAttribute('aria-label')!;
   mainEl.scrollTop = scroll;
   renderedKey = key;
+  // 縮めた引用がはみ出しているか（リーダを出すか）は、ここでの大きさで決める
+  watchQuoteClamps(viewEl);
   decorateCards();
   loadResources();
   checkVisible();
@@ -454,6 +456,11 @@ let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
 viewEl.addEventListener('click', e => {
   const target = e.target as HTMLElement;
+  // 引用の末尾のリーダ（…）は、引用を展開するだけ
+  if (handleQuoteMoreClick(target)) {
+    e.preventDefault();
+    return;
+  }
   const a = target.closest('a');
   if (a) {
     e.preventDefault();

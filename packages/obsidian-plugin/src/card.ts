@@ -7,6 +7,8 @@ import { parse as parseYaml } from 'yaml';
 import {
   accentColor,
   annotationTags,
+  clampQuote,
+  handleQuoteMoreClick,
   displayQuote,
   joinPdfLines,
   parseNote,
@@ -24,6 +26,8 @@ export type CardContext = {
   dark: boolean;
   /** 引用の前後の文脈も表示する */
   showContext: boolean;
+  /** 引用を表示する行数の上限（0 なら制限なし） */
+  quoteLines: number;
   onReveal: (a: AnnotationData) => void;
   /** 描いたカードに手を加える（vault 内のノートへの註の状態表示など） */
   decorate?: (card: HTMLElement, a: AnnotationData) => void;
@@ -105,6 +109,8 @@ export function renderCard(source: string, el: HTMLElement, ctx: CardContext) {
     quote.createSpan({ cls: 'obsidiannot-context', text: `${q.suffix.replace(/\s+/g, ' ').slice(0, 24)}…` });
   }
 
+  clampQuote(quote, ctx.quoteLines);
+
   applyCardTags(card, tags, ctx.styles, ctx.dark);
 
   // Live Preview ではクリックでソース編集に入るのを止める（編集はブロック右上の </> から）
@@ -115,6 +121,8 @@ export function renderCard(source: string, el: HTMLElement, ctx: CardContext) {
   card.addEventListener('mousedown', stop);
   card.addEventListener('click', ev => {
     stop(ev);
+    // 引用の末尾のリーダ（…）は、引用を展開するだけ
+    if (handleQuoteMoreClick(ev.target)) return;
     if (a.source) ctx.onReveal(a);
   });
   ctx.decorate?.(card, a);
