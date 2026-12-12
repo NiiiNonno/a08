@@ -718,8 +718,7 @@ export class LocalAnnotations {
     const anno = this.models.get(path)?.annos.find(a => a.id === id);
     if (!anno) return;
     const r = await this.plugin.service.ensureBlockId(anno.notePath, id);
-    const l = this.plugin.linkTo(r.note.path, r.blockId);
-    await navigator.clipboard.writeText(l);
+    const l = await this.plugin.copyBlockLink(r.note.path, r.blockId);
     new Notice(`照: リンクをコピーしました ${l}`);
   }
 
@@ -787,8 +786,7 @@ export class LocalAnnotations {
     this.invalidateLinks();
     await this.load(r.path);
     if (kind === 'sho' && res.blockId && this.plugin.settings.copyLink) {
-      const l = this.plugin.linkTo(res.note.path, res.blockId);
-      await navigator.clipboard.writeText(l);
+      const l = await this.plugin.copyBlockLink(res.note.path, res.blockId);
       new Notice(`照: リンクをコピーしました ${l}`);
     }
     if (kind === 'chu') await this.plugin.localPanel.editComment(res.note.path, res.id);

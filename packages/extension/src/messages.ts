@@ -59,7 +59,7 @@ export type BgMessage =
   /** content script が入っていないタブに入れる */
   | { kind: 'ensureContent'; tabId: number }
   /** クリップボードへ書く（offscreen document 経由） */
-  | { kind: 'copyText'; text: string };
+  | { kind: 'copyText'; text: string; data?: Record<string, string> };
 
 export type RpcReply<T extends RequestType = RequestType> =
   | { ok: true; result: RequestMap[T]['result'] }

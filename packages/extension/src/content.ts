@@ -7,16 +7,19 @@
  */
 import { TextModel, anchor, describe, ignoreSelectors, type IgnoreFn } from '@a08/core/anchoring';
 import {
+  CANVAS_CLIPBOARD_TYPE,
   DEFAULT_STYLES,
   DEFAULT_HOST_OPTIONS,
   HIGHLIGHT_PREFIX,
   accentColor,
   buildHighlightCss,
+  canvasClipboardData,
   highlightName,
   normalizeUri,
   displayQuote,
   quoteOf,
   styleIndicesForTags,
+  writeClipboardData,
   type AnnotationView,
   type HostOptions,
   type NoteView,
@@ -451,7 +454,7 @@ async function save(selector: Selector[], comment: string, shou = false) {
       }
     }, 1200);
     toPanel({ kind: 'focusAnnotation', id, path: note.path });
-    if (link) await copyLink(link);
+    if (link) await copyLink(link, note, id);
     else showToast('保存しました');
     return true;
   } catch (e) {
@@ -462,22 +465,31 @@ async function save(selector: Selector[], comment: string, shou = false) {
 
 // ---------------------------------------------------------------- 照（リンクのコピー）
 
-async function writeClipboard(text: string): Promise<boolean> {
+/**
+ * クリップボードに書く。data があれば（キャンバス用のデータなど）一緒に入れる。
+ * 独自の形式は copy イベントでしか書けないので、まずそれを試す
+ */
+async function writeClipboard(text: string, data: Record<string, string> = {}): Promise<boolean> {
+  const all = { 'text/plain': text, ...data };
+  if (Object.keys(data).length && writeClipboardData(document, all)) return true;
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
     // http のページなどでは使えないので、拡張側（offscreen document）で書く
     try {
-      return Boolean(await chrome.runtime.sendMessage({ kind: 'copyText', text }));
+      return Boolean(await chrome.runtime.sendMessage({ kind: 'copyText', text, data: all }));
     } catch {
       return false;
     }
   }
 }
 
-async function copyLink(link: string) {
-  const ok = await writeClipboard(link);
+/** 照のリンクをコピーする。キャンバス用のデータ（註ブロックを出すカード）も一緒に入れる */
+async function copyLink(link: string, note?: NoteView, id?: string) {
+  const blockId = note?.annotations.find(a => a.id === id)?.blockId;
+  const data: Record<string, string> = note && blockId ? { [CANVAS_CLIPBOARD_TYPE]: canvasClipboardData(note.path, blockId) } : {};
+  const ok = await writeClipboard(link, data);
   if (ok) showToast('リンクをコピーしました', false, link);
   else showToast('クリップボードに書けません', true, link);
 }
@@ -489,7 +501,7 @@ async function copyLinkFor(id: string) {
   try {
     const r = await rpc('linkToAnnotation', { path: note.path, id });
     if (r.note.version !== state.note?.version) setNote(r.note);
-    await copyLink(r.link);
+    await copyLink(r.link, r.note, id);
   } catch (e) {
     showToast(`リンクを作れません: ${e instanceof Error ? e.message : e}`, true);
   }

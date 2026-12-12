@@ -228,7 +228,7 @@ async function injectAll() {
 // ---------------------------------------------------------------- クリップボード
 
 let offscreenReady: Promise<void> | null = null;
-async function copyText(text: string): Promise<boolean> {
+async function copyText(text: string, data?: Record<string, string>): Promise<boolean> {
   offscreenReady ??= (async () => {
     const has = await chrome.offscreen.hasDocument?.().catch(() => false);
     if (!has) {
@@ -243,7 +243,7 @@ async function copyText(text: string): Promise<boolean> {
     throw e;
   });
   await offscreenReady;
-  return Boolean(await chrome.runtime.sendMessage({ kind: 'offscreenCopy', text }));
+  return Boolean(await chrome.runtime.sendMessage({ kind: 'offscreenCopy', text, data }));
 }
 
 chrome.runtime.onMessage.addListener((msg: BgMessage, sender, sendResponse) => {
@@ -252,7 +252,7 @@ chrome.runtime.onMessage.addListener((msg: BgMessage, sender, sendResponse) => {
       injectContent(msg.tabId).then(sendResponse);
       return true;
     case 'copyText':
-      copyText(msg.text).then(sendResponse, () => sendResponse(false));
+      copyText(msg.text, msg.data).then(sendResponse, () => sendResponse(false));
       return true;
     case 'rpc':
       requestRaw(msg.type, msg.params).then(res => {

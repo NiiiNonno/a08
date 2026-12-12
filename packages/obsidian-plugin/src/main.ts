@@ -1,6 +1,7 @@
 import {
   Component,
   FileSystemAdapter,
+  FileView,
   MarkdownRenderChild,
   MarkdownRenderer,
   MarkdownView,
@@ -20,13 +21,17 @@ import {
 } from 'obsidian';
 import {
   ANNOTATION_LANG,
+  CANVAS_CLIPBOARD_TYPE,
   DEFAULT_PORT,
   DEFAULT_STYLES,
   DEFAULT_STYLES_YAML,
   parseNote,
   parseStyleConfig,
   quoteOf,
+  canvasClipboardData,
+  canvasNoteKind,
   textFragmentUrl,
+  writeClipboardData,
   type AnnotationData,
   type Appearance,
   type MathStyles,
@@ -377,13 +382,13 @@ export default class ObsidiannotPlugin extends Plugin {
     };
 
     let tries = 0;
-    const start = () => {
+    const start = async () => {
       // 埋め込みかどうかは、要素が DOM に付いてから分かる
       if (!el.isConnected) {
-        if (++tries < 60) window.requestAnimationFrame(start);
+        if (++tries < 60) window.requestAnimationFrame(() => void start());
         return;
       }
-      if (!isBlockEmbed(el)) return;
+      if (!(await this.isBlockEmbedAt(el, path))) return;
       el.addClass('is-block-embed');
       const set = this.embedRefreshers.get(path) ?? new Set<() => void>();
       this.embedRefreshers.set(path, set);
@@ -395,7 +400,31 @@ export default class ObsidiannotPlugin extends Plugin {
       });
       void fill();
     };
-    start();
+    void start();
+  }
+
+  /**
+   * カードが、ブロック参照（^id）で埋め込まれたものか。
+   * キャンバスのカードは DOM からはリンク先がわからないので、キャンバスのファイルを読んで、
+   * このノートを「#^ブロック ID」で出しているか、ノート全体で出しているかを見る
+   */
+  private async isBlockEmbedAt(el: HTMLElement, path: string): Promise<boolean> {
+    if (!el.closest('.canvas-node')) return isBlockEmbed(el);
+    const leaf = this.app.workspace.getLeavesOfType('canvas').find(l => l.view.containerEl.contains(el));
+    const canvasFile = leaf?.view instanceof FileView ? leaf.view.file : null;
+    const note = this.app.vault.getAbstractFileByPath(path);
+    const id = el.querySelector<HTMLElement>('.obsidiannot-card[data-annotation-id]')?.dataset.annotationId;
+    if (canvasFile && note instanceof TFile && id) {
+      try {
+        const [canvasText, noteText] = await Promise.all([this.app.vault.cachedRead(canvasFile), this.app.vault.cachedRead(note)]);
+        const blockId = parseNote(noteText).annotations.find(a => a.id === id)?.blockId;
+        const kind = canvasNoteKind(canvasText, path, blockId);
+        if (kind !== 'unknown') return kind === 'block';
+      } catch {
+        // 下へ
+      }
+    }
+    return isLastSection(el);
   }
 
   /** 註ノートが変わったとき、それを埋め込んでいるカードを描き直す */
@@ -539,6 +568,20 @@ export default class ObsidiannotPlugin extends Plugin {
     const f = this.app.vault.getAbstractFileByPath(path);
     if (f instanceof TFile) return this.app.fileManager.generateMarkdownLink(f, '', `#^${blockId}`);
     return `[[${path.split('/').pop()!.replace(/\.md$/, '')}#^${blockId}]]`;
+  }
+
+  /**
+   * 照のリンクをコピーする。キャンバス用のデータ（註ブロックを出すカード）も一緒に入れるので、
+   * ノートに貼ればリンク、キャンバスに貼れば註ブロックのカードになる。コピーしたリンクを返す
+   */
+  async copyBlockLink(path: string, blockId: string): Promise<string> {
+    const link = this.linkTo(path, blockId);
+    const ok = writeClipboardData(document, {
+      'text/plain': link,
+      [CANVAS_CLIPBOARD_TYPE]: canvasClipboardData(path, blockId),
+    });
+    if (!ok) await navigator.clipboard.writeText(link);
+    return link;
   }
 
   /** Web ページの該当箇所を開く URL（#:~:text= のテキストフラグメント付き） */
@@ -832,6 +875,11 @@ function isBlockEmbed(el: HTMLElement): boolean {
   const embed = el.closest('.internal-embed');
   if (embed) return (embed.getAttribute('src') ?? '').includes('#^');
   if (!el.closest('.hover-popover')) return false;
+  return isLastSection(el);
+}
+
+/** カードの後ろに、描かれたブロック（＝註本文など）が続いていないか */
+function isLastSection(el: HTMLElement): boolean {
   const section = el.closest('.markdown-preview-sizer > *');
   let next = section?.nextElementSibling;
   while (next && (next.matches('.markdown-preview-pusher, .mod-footer, .mod-header') || !next.textContent?.trim()))
