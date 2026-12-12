@@ -23,8 +23,8 @@
  *   ここがコメント。#重要 のようなタグも書ける。
  *
  * - ブロック直後の `^xxxx` 行は Obsidian のブロック ID（照＝リンクで参照するため。任意）
- * - コメントは、ブロック（と ID 行）の直後から「次の obsidiannot ブロック」または
- *   「見出し行（# + 空白）」の直前まで。
+ * - コメントは、ブロック（と ID 行）の直後から、次のどれかの直前まで:
+ *   次の obsidiannot ブロック・見出し（`# 見出し`、`見出し\n===`、`見出し\n---`）・区切り線（`---`、`***`、`___`）
  */
 import { parse as parseYaml, parseDocument, stringify as stringifyYaml, isSeq, YAMLSeq } from 'yaml';
 import { extractTags } from './tags.ts';
@@ -45,6 +45,12 @@ type Fence = { char: string; len: number; info: string; line: number };
 
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)?.*$/;
 const HEADING_RE = /^ {0,3}#{1,6}(\s|$)/;
+/** 区切り線（--- / *** / ___、間に空白があってもよい） */
+const THEMATIC_BREAK_RE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+/** 見出しの下線（見出し\n=== / 見出し\n---） */
+const SETEXT_UNDERLINE_RE = /^ {0,3}(=+|-+)[ \t]*$/;
+/** 段落でなく、下線を付けても見出しにならない行（リスト・引用） */
+const NOT_PARAGRAPH_RE = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|^ {0,3}>/;
 
 function splitLines(text: string): string[] {
   return text.split('\n');
@@ -116,7 +122,10 @@ export function parseNote(text: string): ParsedNote {
 
   type Block = { start: number; end: number; body: string[] };
   const blocks: Block[] = [];
+  /** コメントを切る行（見出し・区切り線） */
   const headings = new Set<number>();
+  /** コードブロックの外の行（フェンスの行を除く） */
+  const plain = new Set<number>();
   let open: Fence | null = null;
   let body: string[] = [];
 
@@ -146,7 +155,34 @@ export function parseNote(text: string): ParsedNote {
       body = [];
       continue;
     }
-    if (HEADING_RE.test(line)) headings.add(i);
+    plain.add(i);
+  }
+
+  const lineAt = (i: number) => lines[i].replace(/\r$/, '');
+  /** i が段落の行になれるか（見出しの下線の上に来られる行） */
+  const paragraphLine = (i: number) => {
+    if (!plain.has(i)) return false;
+    const l = lineAt(i);
+    return l.trim() !== '' && !HEADING_RE.test(l) && !THEMATIC_BREAK_RE.test(l) && !BLOCK_ID_RE.test(l);
+  };
+  for (const i of plain) {
+    const l = lineAt(i);
+    if (HEADING_RE.test(l)) {
+      headings.add(i);
+      continue;
+    }
+    if (SETEXT_UNDERLINE_RE.test(l) && paragraphLine(i - 1)) {
+      // 下線の上の段落（空行までの行）が見出し。リストや引用の中なら見出しにならない
+      let start = i - 1;
+      while (paragraphLine(start - 1)) start--;
+      let inList = false;
+      for (let j = start; j < i; j++) if (NOT_PARAGRAPH_RE.test(lineAt(j))) inList = true;
+      if (!inList) {
+        headings.add(start);
+        continue;
+      }
+    }
+    if (THEMATIC_BREAK_RE.test(l)) headings.add(i);
   }
 
   const annotations: ParsedAnnotation[] = [];

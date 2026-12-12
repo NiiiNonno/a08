@@ -68,6 +68,26 @@ describe('note', () => {
     expect(note.annotations[0].endLine).toBe(10);
   });
 
+  it('ends a comment at a thematic break or an underlined heading', () => {
+    const block = (id: string) => ['```obsidiannot', `id: ${id}`, 'selector: []', '```'];
+    const md = [
+      ...block('a'), 'comment a', '', '---', 'after break',
+      ...block('b'), 'comment b', '', '見出し', '二行目', '===', 'after heading',
+      ...block('c'), '^cid', 'comment c', '', '見出し', '---', 'after heading',
+      ...block('d'), 'comment d', '', '* * *', 'after break',
+      ...block('e'), '- item', '---', '1. item', '===', 'not a comment',
+      ...block('f'), '---', 'after break',
+    ].join('\n');
+    expect(parseNote(md).annotations.map(a => [a.id, a.comment])).toEqual([
+      ['a', 'comment a'],
+      ['b', 'comment b'],
+      ['c', 'comment c'],
+      ['d', 'comment d'],
+      ['e', '- item'],
+      ['f', ''],
+    ]);
+  });
+
   it('does not write a title heading into new notes', () => {
     const c = createNoteContent({ titles: ['Paper'], uris: ['https://a.example/x'] });
     expect(c).not.toMatch(/^#/m);
