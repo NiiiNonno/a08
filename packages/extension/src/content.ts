@@ -5,13 +5,24 @@
  * - ハイライトは CSS Custom Highlight API（CSS.highlights）
  * - UI（註ボタン・入力欄・余白マーカー）は <html> 直下の Shadow DOM
  */
-import { TextModel, anchor, describe, ignoreSelectors, type IgnoreFn } from '@a08/core/anchoring';
+import {
+  HighlightPainter,
+  TextModel,
+  anchor,
+  describe,
+  groupRanges,
+  hitTest,
+  ignoreSelectors,
+  pageCandidates,
+  scrollToRange,
+  scrollableAncestor,
+  type IgnoreFn,
+} from '@a08/core/anchoring';
 import {
   DEFAULT_LINK_KIND,
   DEFAULT_STYLES,
   draftAnnotationBlock,
   DEFAULT_HOST_OPTIONS,
-  HIGHLIGHT_PREFIX,
   accentColor,
   buildHighlightCss,
   highlightName,
@@ -53,7 +64,7 @@ g.__obsidiannotTeardown = () => {
   observer?.disconnect();
   host.remove();
   // 自分が登録したハイライトだけを消す（入れ直した新しいインスタンスも同じ名前を使うため）
-  for (const n of [...mine.keys()]) deleteHighlight(n);
+  painter.clear();
   try {
     chrome.runtime.onMessage.removeListener(onMessage);
     chrome.storage.onChanged.removeListener(onStorage);
@@ -91,49 +102,6 @@ const state = {
 
 // ---------------------------------------------------------------- ページ情報
 
-function absUrl(href: string | null | undefined): string | null {
-  if (!href) return null;
-  try {
-    return new URL(href, location.href).toString();
-  } catch {
-    return null;
-  }
-}
-
-function meta(...names: string[]): string | null {
-  for (const n of names) {
-    const el = document.querySelector<HTMLMetaElement>(`meta[name="${n}" i], meta[property="${n}" i]`);
-    const v = el?.content?.trim();
-    if (v) return v;
-  }
-  return null;
-}
-
-function pageCandidates(): { url: string; uris: string[]; title: string } {
-  const url = location.href.replace(/#.*$/, '');
-  const list: (string | null)[] = [url];
-  list.push(absUrl(document.querySelector<HTMLLinkElement>('link[rel~="canonical" i]')?.getAttribute('href')));
-  list.push(absUrl(meta('og:url')));
-  const doi = meta('citation_doi', 'dc.identifier', 'prism.doi', 'bepress_citation_doi');
-  if (doi) {
-    const m = doi.match(/(10\.\d{4,9}\/\S+)/);
-    if (m) list.push(`https://doi.org/${m[1]}`);
-  }
-  const arxiv = meta('citation_arxiv_id');
-  if (arxiv) list.push(`https://arxiv.org/abs/${arxiv}`);
-  const seen = new Set<string>();
-  const uris: string[] = [];
-  for (const u of list) {
-    if (!u || !/^(https?|file):/i.test(u)) continue;
-    const n = normalizeUri(u);
-    if (seen.has(n)) continue;
-    seen.add(n);
-    uris.push(u === url ? n : u);
-  }
-  const title = (document.title || meta('citation_title', 'og:title', 'dc.title') || url).trim();
-  return { url, uris, title };
-}
-
 function pageInfo(): PageInfo {
   return {
     url: state.url,
@@ -161,21 +129,7 @@ function applyStyles(cfg: StyleConfig) {
   }
 }
 
-const highlightsSupported = typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
-const usedNames = new Set<string>();
-/** このインスタンスが登録した Highlight */
-const mine = new Map<string, Highlight>();
-
-function setHighlight(name: string, h: Highlight) {
-  CSS.highlights.set(name, h);
-  mine.set(name, h);
-}
-
-function deleteHighlight(name: string) {
-  const h = mine.get(name);
-  mine.delete(name);
-  if (h && CSS.highlights?.get(name) === h) CSS.highlights.delete(name);
-}
+const painter = new HighlightPainter();
 
 function namesFor(a: AnnotationView): string[] {
   const idx = styleIndicesForTags(state.styles, a.tags);
@@ -183,25 +137,10 @@ function namesFor(a: AnnotationView): string[] {
 }
 
 function paint() {
-  if (!highlightsSupported) return;
-  const groups = new Map<string, Range[]>();
-  for (const { a, ranges } of state.anchors.values()) {
-    for (const n of namesFor(a)) {
-      if (!groups.has(n)) groups.set(n, []);
-      groups.get(n)!.push(...ranges);
-    }
-  }
-  for (const n of usedNames) if (!groups.has(n)) deleteHighlight(n);
-  usedNames.clear();
-  const nTags = state.styles.tags.length;
-  for (const [n, ranges] of groups) {
-    const h = new Highlight(...ranges);
-    // 上にあるタグほど手前に描く
-    const m = n.startsWith(`${HIGHLIGHT_PREFIX}t`) ? n.slice(HIGHLIGHT_PREFIX.length).match(/^t(\d+)$/) : null;
-    h.priority = m ? 10 + (nTags - Number(m[1])) : 1;
-    setHighlight(n, h);
-    usedNames.add(n);
-  }
+  painter.paint(
+    groupRanges([...state.anchors.values()].map(({ a, ranges }) => ({ names: namesFor(a), ranges }))),
+    state.styles.tags.length,
+  );
   paintTransient();
   updateMarkers();
 }
@@ -211,21 +150,8 @@ function paintTransient() {
   for (const m of markers.querySelectorAll<HTMLElement>('.marker')) {
     m.classList.toggle('hover', m.dataset.annotationId === state.hoverId);
   }
-  if (!highlightsSupported) return;
-  for (const [key, id] of [
-    ['hover', state.hoverId],
-    ['focus', state.focusId],
-  ] as const) {
-    const name = highlightName(key);
-    const anc = id ? state.anchors.get(id) : undefined;
-    if (anc) {
-      const h = new Highlight(...anc.ranges);
-      h.priority = key === 'focus' ? 1000 : 900;
-      setHighlight(name, h);
-    } else {
-      deleteHighlight(name);
-    }
-  }
+  painter.setTransient('hover', (state.hoverId && state.anchors.get(state.hoverId)?.ranges) || null);
+  painter.setTransient('focus', (state.focusId && state.anchors.get(state.focusId)?.ranges) || null);
 }
 
 function anchorAll() {
@@ -280,52 +206,10 @@ async function refreshNote() {
 
 // ---------------------------------------------------------------- ヒットテスト
 
-function caretAt(x: number, y: number): { node: Node; offset: number } | null {
-  const d = document as Document & {
-    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-  };
-  if (d.caretPositionFromPoint) {
-    const p = d.caretPositionFromPoint(x, y);
-    return p ? { node: p.offsetNode, offset: p.offset } : null;
-  }
-  const r = document.caretRangeFromPoint?.(x, y);
-  return r ? { node: r.startContainer, offset: r.startOffset } : null;
-}
-
-function rectHit(ranges: Range[], x: number, y: number): boolean {
-  for (const r of ranges) {
-    for (const rect of r.getClientRects()) {
-      if (x >= rect.left - 1 && x <= rect.right + 1 && y >= rect.top - 1 && y <= rect.bottom + 1) return true;
-    }
-  }
-  return false;
-}
-
 /** 座標にある註（重なっていれば短いものを優先） */
-function hitTest(x: number, y: number): string | null {
+function hitAt(x: number, y: number): string | null {
   if (!state.anchors.size) return null;
-  const caret = caretAt(x, y);
-  const hits: { id: string; len: number }[] = [];
-  for (const [id, { ranges }] of state.anchors) {
-    let near = !caret;
-    if (caret) {
-      for (const r of ranges) {
-        try {
-          if (r.isPointInRange(caret.node, caret.offset)) {
-            near = true;
-            break;
-          }
-        } catch {
-          /* 別文書のノードなど */
-        }
-      }
-    }
-    if (near && rectHit(ranges, x, y)) {
-      hits.push({ id, len: ranges.reduce((s, r) => s + r.toString().length, 0) });
-    }
-  }
-  hits.sort((a, b) => a.len - b.len);
-  return hits[0]?.id ?? null;
+  return hitTest([...state.anchors].map(([id, { ranges }]) => [id, ranges] as [string, Range[]]), x, y)[0] ?? null;
 }
 
 // ---------------------------------------------------------------- UI（Shadow DOM）
@@ -555,23 +439,6 @@ document.addEventListener('mousedown', e => {
 
 // ---------------------------------------------------------------- マーカー
 
-/**
- * ページの中でスクロールする要素（overflow: auto/scroll で、中身がはみ出しているもの）のうち、
- * node に最も近いもの。なければ null（ウィンドウ全体がスクロールするページ）。
- * Obsidian Publish などは本文が独自のスクロール領域の中にある。
- */
-function scrollableAncestor(node: Node): HTMLElement | null {
-  let el: Element | null = node instanceof Element ? node : node.parentElement;
-  while (el && el !== document.body && el !== document.documentElement) {
-    if (el instanceof HTMLElement && el.scrollHeight > el.clientHeight + 1) {
-      const oy = getComputedStyle(el).overflowY;
-      if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') return el;
-    }
-    el = el.parentElement;
-  }
-  return null;
-}
-
 /** 範囲の最初の矩形が、スクロール領域に隠れず画面内に見えているか */
 function visibleRect(range: Range): DOMRect | null {
   const rect = [...range.getClientRects()].find(r => r.width > 0 || r.height > 0);
@@ -731,24 +598,7 @@ function scrollToAnnotation(id: string, flash: boolean): boolean {
     state.pendingScroll = id;
     return false;
   }
-  const range = anc.ranges[0];
-  const rect = range.getBoundingClientRect();
-  const el = range.startContainer.parentElement;
-  const sc = scrollableAncestor(range.startContainer);
-  if (rect.height === 0 && el) {
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  } else if (sc) {
-    // 本文が内側のスクロール領域にあるページ: その領域をスクロールする
-    let b = sc.getBoundingClientRect();
-    if (b.bottom < 0 || b.top > innerHeight) {
-      sc.scrollIntoView({ block: 'nearest' });
-      b = sc.getBoundingClientRect();
-    }
-    const visibleH = Math.min(b.bottom, innerHeight) - Math.max(b.top, 0);
-    sc.scrollTo({ top: sc.scrollTop + (rect.top - b.top) - visibleH / 3, behavior: 'smooth' });
-  } else {
-    scrollTo({ top: rect.top + scrollY - innerHeight / 3, behavior: 'smooth' });
-  }
+  scrollToRange(anc.ranges[0]);
   if (flash) focusAnnotation(id, false);
   return true;
 }
@@ -759,7 +609,7 @@ document.addEventListener('click', e => {
   if (!contextAlive()) return g.__obsidiannotTeardown?.();
   if (e.composedPath().includes(host)) return;
   if (getSelection()?.isCollapsed === false) return;
-  const id = hitTest(e.clientX, e.clientY);
+  const id = hitAt(e.clientX, e.clientY);
   if (!id) return;
   activateAnnotation(id);
 }, on);
@@ -776,7 +626,7 @@ document.addEventListener(
     const { clientX, clientY } = e;
     requestAnimationFrame(() => {
       hoverPending = false;
-      setPointerHover(hitTest(clientX, clientY), clientX, clientY);
+      setPointerHover(hitAt(clientX, clientY), clientX, clientY);
     });
   },
   { passive: true, signal: lifetime.signal },

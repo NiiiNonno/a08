@@ -1,0 +1,13 @@
+{
+  "name": "@a08/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@a08/core": "*",
+    "lucide": "*"
+  }
+}

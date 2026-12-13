@@ -209,7 +209,7 @@ describe('AnnotationServer', () => {
     expect(hello.ok).toBe(true);
     expect(hello.result.styles.tags.map((t: any) => t.tag)).toEqual(['重要', '定義', '疑問', '引用']);
     // 照でリンクをコピーするか（プラグインが options を渡さなければ既定値）
-    expect(hello.result.options).toEqual({ copyLink: true });
+    expect(hello.result.options).toEqual({ copyLink: true, linkKind: 'indirect' });
 
     const created = await call(ws, 'createAnnotation', {
       uris: ['https://srv.example/'], title: 'Srv', source: 'https://srv.example/', selector: sel, comment: 'hi #重要',

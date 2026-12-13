@@ -4,3 +4,8 @@ export { anchor, describe, CONTEXT_LENGTH } from './anchor.ts';
 export type { AnchorResult, AnchorOptions } from './anchor.ts';
 export { matchQuote } from './match-quote.ts';
 export { xpathFromNode, nodeFromXPath } from './xpath.ts';
+export { HighlightPainter, groupRanges, highlightsSupported } from './highlights.ts';
+export type { TransientKey } from './highlights.ts';
+export { caretAt, hitTest, rectHit } from './hit-test.ts';
+export type { HitOptions } from './hit-test.ts';
+export { DEFAULT_IGNORE_SELECTORS, pageCandidates, scrollToRange, scrollableAncestor } from './page.ts';

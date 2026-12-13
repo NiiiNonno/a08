@@ -7,11 +7,12 @@
     "packages/core",
     "packages/server",
     "packages/obsidian-plugin",
-    "packages/extension"
+    "packages/extension",
+    "packages/mobile"
   ],
   "scripts": {
-    "build": "npm run build -w @a08/obsidian-plugin && npm run build -w @a08/extension",
-    "typecheck": "tsc -p packages/core && tsc -p packages/server && tsc -p packages/obsidian-plugin && tsc -p packages/extension",
+    "build": "npm run build -w @a08/obsidian-plugin && npm run build -w @a08/extension && npm run build -w @a08/mobile",
+    "typecheck": "tsc -p packages/core && tsc -p packages/server && tsc -p packages/obsidian-plugin && tsc -p packages/extension && tsc -p packages/mobile",
     "test": "vitest run",
     "e2e": "playwright test",
     "dev-server": "node --experimental-strip-types packages/server/src/dev-server.ts",

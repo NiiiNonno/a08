@@ -10,3 +10,4 @@ export * from './pdf-text.ts';
 export * from './canvas.ts';
 export * from './link-copy.ts';
 export * from './quote-clamp.ts';
+export * from './ui-theme.ts';

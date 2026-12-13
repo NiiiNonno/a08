@@ -1,15 +1,18 @@
 /** content script の Shadow DOM 用 CSS */
+import { uiThemeCss } from '@a08/core';
+
 export const UI_CSS = `
 :host { all: initial; }
+${uiThemeCss(':host')}
 * { box-sizing: border-box; }
 .adder, .editor, .toast, .tip {
   position: absolute;
-  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
-  color: #1f2328;
-  background: #ffffff;
-  border: 1px solid rgba(0,0,0,.15);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0,0,0,.18);
+  font: 13px/1.5 var(--on-font);
+  color: var(--on-fg);
+  background: var(--on-bg);
+  border: 1px solid var(--on-border);
+  border-radius: var(--on-radius);
+  box-shadow: var(--on-shadow);
 }
 .adder { display: flex; padding: 2px; gap: 2px; }
 button.icon { display: inline-flex; align-items: center; justify-content: center; padding: 5px 7px; }
@@ -20,48 +23,48 @@ button {
   color: inherit;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--on-radius-small);
   padding: 4px 10px;
   cursor: pointer;
   white-space: nowrap;
 }
-button:hover { background: rgba(0,0,0,.07); }
-button.primary { background: #2f6fde; color: #fff; }
-button.primary:hover { background: #255fc4; }
+button:hover { background: var(--on-hover); }
+button.primary { background: var(--on-accent); color: var(--on-accent-fg); }
+button.primary:hover { background: var(--on-accent-hover); }
 .editor { width: 340px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .editor .quote {
   max-height: 5.5em;
   overflow: auto;
-  color: #57606a;
-  border-left: 3px solid rgba(255,190,0,.9);
+  color: var(--on-muted);
+  border-left: 3px solid var(--on-quote-bar);
   padding-left: 8px;
   white-space: pre-wrap;
 }
 .editor textarea {
   font: inherit;
   color: inherit;
-  background: #f6f8fa;
-  border: 1px solid rgba(0,0,0,.15);
-  border-radius: 6px;
+  background: var(--on-bg2);
+  border: 1px solid var(--on-border);
+  border-radius: var(--on-radius-small);
   min-height: 6em;
   resize: vertical;
   padding: 6px;
   outline: none;
 }
-.editor textarea:focus { border-color: #2f6fde; }
+.editor textarea:focus { border-color: var(--on-accent); }
 .editor .row { display: flex; gap: 6px; align-items: center; }
-.editor .hint { flex: 1; color: #8c959f; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor .hint { flex: 1; color: var(--on-faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast {
   position: fixed;
   right: 16px;
   top: 16px;
   padding: 8px 14px;
 }
-.toast.error { border-color: #d93025; color: #b42318; }
+.toast.error { border-color: var(--on-danger-border); color: var(--on-danger); }
 .toast code {
   display: block;
   margin-top: 2px;
-  font: 12px ui-monospace, Menlo, Consolas, monospace;
+  font: 12px var(--on-mono);
   opacity: .75;
   max-width: 420px;
   overflow: hidden;
@@ -86,12 +89,5 @@ button.primary:hover { background: #255fc4; }
   white-space: pre-wrap;
   word-break: break-word;
   pointer-events: none;
-}
-@media (prefers-color-scheme: dark) {
-  .adder, .editor, .toast, .tip { color: #e6edf3; background: #22272e; border-color: rgba(255,255,255,.15); }
-  button:hover { background: rgba(255,255,255,.1); }
-  .editor textarea { background: #1c2128; border-color: rgba(255,255,255,.15); }
-  .editor .quote { color: #9da7b3; }
-  .toast.error { color: #ff7b72; }
 }
 `;

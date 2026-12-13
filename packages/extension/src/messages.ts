@@ -1,6 +1,7 @@
 /**
  * 拡張内部（background / content script / side panel）のメッセージ。
  */
+import { DEFAULT_IGNORE_SELECTORS } from '@a08/core/anchoring';
 import type { EventMap, EventType, HostOptions, NoteView, RequestMap, RequestType, StyleConfig, ThemeInfo } from '@a08/core';
 
 export type Settings = {
@@ -10,11 +11,7 @@ export type Settings = {
   ignoreSelectors: string[];
 };
 
-export const DEFAULT_IGNORE_SELECTORS = [
-  // Immersive Translate（沉浸式翻译）
-  '.immersive-translate-target-wrapper',
-  '[data-immersive-translate-translation-element-mark]',
-];
+export { DEFAULT_IGNORE_SELECTORS };
 
 export const DEFAULT_SETTINGS: Settings = {
   port: 27183,

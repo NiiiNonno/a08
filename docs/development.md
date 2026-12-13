@@ -10,6 +10,7 @@
 | `packages/server` | ノート操作（NoteService）と WebSocket サーバー。Obsidian プラグインと開発用サーバーで共用 |
 | `packages/obsidian-plugin` | Obsidian プラグイン（註カードの描画、vault 内のノート・PDF への註、拡張のためのサーバー） |
 | `packages/extension` | Chrome 拡張（MV3: background / content script / サイドパネル / 設定画面） |
+| `packages/mobile` | モバイル版の bookmarklet（ページの側の page.js と、別オリジンのシート sheet.html）。設計は [mobile.md](mobile.md) |
 | `e2e/` | 拡張を読み込んだ Chromium、PDF.js のビューアでの通しテスト（Playwright） |
 
 ## 準備
@@ -47,6 +48,18 @@ npm run typecheck
 ```bash
 OBSIDIAN_ASAR=~/.config/obsidian/obsidian-1.15.1.asar npx playwright test obsidian-css
 ```
+
+## モバイル版を試す
+
+`npm run build -w @a08/mobile` で `packages/mobile/dist/` に静的なファイル一式ができます。
+ページとシートは別オリジンにする必要があるので、試すときは、試すページと dist を別のポート（または `localhost` と `127.0.0.1`）から配ります。
+
+```bash
+python3 -m http.server 8802 --bind 127.0.0.1 --directory packages/mobile/dist
+```
+
+`http://127.0.0.1:8802/` を開くと、bookmarklet のコードが出ます。
+UI の Shadow DOM を open にしたいとき（自動テストなど）は、`OBSIDIANNOT_SHADOW=open` を付けてビルドします。
 
 ## 開発用サーバー
 

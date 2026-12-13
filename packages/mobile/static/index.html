@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>黒曜伝 モバイル版</title>
+<style>
+  :root { --fg: #1f2328; --muted: #57606a; --bg: #fff; --card: #f6f8fa; --accent: #2f6fde; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9da7b3; --bg: #22272e; --card: #1c2128; --accent: #6ea8fe; } }
+  body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--fg); font: 16px/1.7 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 1.4em; margin: 0 0 .5em; }
+  h2 { font-size: 1.1em; margin: 1.6em 0 .4em; }
+  a.bm { display: inline-block; padding: 12px 20px; border-radius: 10px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 7em; font: 13px ui-monospace, Menlo, Consolas, monospace; background: var(--card); color: var(--fg); border: 1px solid rgba(127,127,127,.3); border-radius: 8px; padding: 10px; }
+  button { font: inherit; padding: 10px 18px; border-radius: 10px; border: 1px solid rgba(127,127,127,.4); background: var(--card); color: var(--fg); }
+  ol { padding-left: 1.4em; }
+  p.note { color: var(--muted); font-size: .92em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>黒曜伝 モバイル版</h1>
+  <p>ページの文字列を選んで、註（コメント）や照（ハイライト）をつける bookmarklet です。ハイライトを押すと、その註が下に出ます。もう一度 bookmarklet を押すと終了します。</p>
+
+  <h2>コード</h2>
+  <textarea id="code" readonly></textarea>
+  <p><button id="copy">コードをコピー</button> <a class="bm" id="bm" href="#">黒曜伝</a></p>
+  <p class="note">PC では、右のボタンをブックマークバーにドラッグしても登録できます。</p>
+
+  <h2>iPhone・iPad（Safari）</h2>
+  <ol>
+    <li>このページを、共有ボタンから「ブックマークを追加」で登録する</li>
+    <li>ブックマークの一覧で、いま登録したものを「編集」し、名前を「黒曜伝」に、アドレスを上のコードに書き換える</li>
+    <li>註をつけたいページで、ブックマークの一覧（本のボタン）を開き、「黒曜伝」を押す</li>
+    <li>アドレスバーに「黒曜伝」と打って候補から選ぶと、Safari は「この方法では JavaScript を使えません」として動かしません。必ずブックマークの一覧から開いてください</li>
+  </ol>
+
+  <h2>Android（Chrome）</h2>
+  <ol>
+    <li>このページをブックマークに登録し、編集で名前を「黒曜伝」に、URL を上のコードに書き換える</li>
+    <li>註をつけたいページで、アドレスバーに「黒曜伝」と打ち、候補に出るブックマークを選ぶ</li>
+  </ol>
+
+  <h2>注意</h2>
+  <p class="note">註は、この配布元（<span id="origin"></span>）の保存領域に、開いたサイトごとに分けて保存されます。サイトによっては、スクリプトや iframe の読み込みが禁止されていて使えません。</p>
+</main>
+<script>
+  const src = new URL('page.js', location.href).toString();
+  const code = `javascript:(()=>{const s=document.createElement('script');s.src=${JSON.stringify(src)}+'?t='+Date.now();s.onerror=()=>alert('黒曜伝: スクリプトを読み込めません（このサイトでは外部のスクリプトが禁止されている可能性があります）');document.documentElement.appendChild(s)})()`;
+  document.getElementById('bm').href = code;
+  document.getElementById('code').value = code;
+  document.getElementById('origin').textContent = location.origin;
+  document.getElementById('copy').addEventListener('click', async e => {
+    try { await navigator.clipboard.writeText(code); e.target.textContent = 'コピーしました'; }
+    catch { const t = document.getElementById('code'); t.select(); document.execCommand('copy'); e.target.textContent = 'コピーしました'; }
+  });
+</script>
+</body>
+</html>
