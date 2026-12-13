@@ -21,7 +21,7 @@ import {
 } from '@a08/core/anchoring';
 import { normalizeUri, type Selector } from '@a08/core';
 import { iconHtml } from '../icons.ts';
-import { HELLO, PROTOCOL_VERSION, type Hello, type Notice, type OpenResult, type PageAnnotation, type PageRef, type Reply, type RequestMap, type RequestType, type SheetMode } from '../protocol.ts';
+import { HELLO, PROTOCOL_VERSION, type Hello, type HighlightStyles, type Notice, type OpenResult, type PageAnnotation, type PageRef, type Reply, type RequestMap, type RequestType, type SheetMode } from '../protocol.ts';
 import { PAGE_CSS } from './css.ts';
 
 declare const __SHADOW_MODE__: ShadowRootMode;
@@ -152,8 +152,15 @@ function start(base: string): () => void {
         readyResolve();
         break;
       case 'changed':
+        if (n.styles) {
+          state.tagCount = n.styles.tagCount;
+          applyStyles(n.styles);
+        }
         state.items = n.annotations;
         anchorAll();
+        break;
+      case 'sync':
+        chip.classList.toggle('unsynced', n.pending > 0 || !n.loggedIn);
         break;
       case 'sheet':
         state.sheetMode = n.mode;
@@ -181,8 +188,12 @@ function start(base: string): () => void {
   const painter = new HighlightPainter();
   const sheet = new CSSStyleSheet();
 
-  function applyStyles(css: string) {
-    sheet.replaceSync(css);
+  const uiStyle = document.createElement('style');
+  shadow.append(uiStyle);
+
+  function applyStyles(styles: HighlightStyles) {
+    uiStyle.textContent = styles.ui ?? '';
+    sheet.replaceSync(styles.css);
     if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }
 
@@ -247,11 +258,13 @@ function start(base: string): () => void {
       const r: OpenResult = await request('open', { page });
       state.ignore = ignoreSelectors(r.ignoreSelectors);
       state.tagCount = r.styles.tagCount;
-      applyStyles(r.styles.css);
+      applyStyles(r.styles);
       state.items = r.annotations;
       anchorAll();
       return true;
     } catch (e) {
+      // どこで起きたかを開発者ツールで追えるように、スタックも残す
+      console.error('[黒曜伝]', e);
       toast(`黒曜伝: ${e instanceof Error ? e.message : String(e)}`, true);
       return false;
     }
@@ -527,6 +540,7 @@ if (g[KEY]) {
     const stop = start(scriptBase());
     Object.defineProperty(g, KEY, { value: stop, configurable: true });
   } catch (e) {
+    console.error('[黒曜伝]', e);
     alert(`黒曜伝: ${e instanceof Error ? e.message : String(e)}`);
   }
 }

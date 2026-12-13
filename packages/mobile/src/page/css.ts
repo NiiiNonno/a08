@@ -94,6 +94,14 @@ button:active { background: var(--on-hover); }
   border-radius: 22px;
   box-shadow: var(--on-shadow);
 }
+/* 送っていない操作がある・ログインしていない */
+.chip.unsynced button::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--on-accent);
+}
 /* バーや知らせを、見えているシートの上に積むための場所 */
 .gap {
   height: calc(var(--sheet-h, 0px) + env(safe-area-inset-bottom));

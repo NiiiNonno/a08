@@ -28,6 +28,7 @@
  */
 import { parse as parseYaml, parseDocument, stringify as stringifyYaml, isSeq, YAMLSeq } from 'yaml';
 import { extractTags } from './tags.ts';
+import { normalizeUri } from './url.ts';
 import type {
   AnnotationData,
   BrokenAnnotation,
@@ -488,4 +489,63 @@ export function fileNameFromTitle(title: string): string {
     .replace(/^\.+/, '');
   const sliced = [...cleaned].slice(0, 100).join('').trim();
   return sliced || 'untitled';
+}
+
+/**
+ * 註をノートに足した本文を返す（本体とモバイル版で共通）。
+ * 既にあるノートなら、未登録の URI（とそのときのタイトル）を frontmatter に足す。
+ * ブロック ID は照に限らず全部の註に付ける（あとからリンクで参照できるように）。
+ */
+export function insertAnnotation(
+  text: string,
+  p: { uris: string[]; title: string; data: AnnotationData; comment?: string; isNew?: boolean },
+  newId: () => string = newBlockId,
+): { text: string; blockId: string } {
+  let content = text;
+  if (!p.isNew) {
+    const before = parseNote(content);
+    const known = new Set(before.uris.map(normalizeUri));
+    const newUris = p.uris.filter(u => !known.has(normalizeUri(u)));
+    content = addToFrontmatter(
+      content,
+      { uris: newUris, titles: newUris.length && p.title && !before.titles.includes(p.title) ? [p.title] : [] },
+      (a, b) => normalizeUri(a) === normalizeUri(b),
+    );
+  }
+  const used = new Set(parseNote(content).annotations.map(x => x.blockId));
+  let blockId: string;
+  do blockId = newId();
+  while (used.has(blockId) || content.includes(`^${blockId}`));
+  return { text: appendAnnotation(content, p.data, p.comment ?? '', blockId).text, blockId };
+}
+
+/** 註のコメントを書き換えた本文を返す。註がなければ null */
+export function replaceComment(text: string, id: string, comment: string): string | null {
+  const a = parseNote(text).annotations.find(x => x.id === id);
+  if (!a) return null;
+  const lines = text.split('\n');
+  const before = lines.slice(0, a.headEndLine + 1);
+  const after = lines.slice(a.endLine + 1);
+  const body = comment.replace(/\s+$/, '');
+  // カード（とブロック ID 行）とコメントの間は一行空ける（ID 行の直後に続くと ID として認識されない）
+  const mid = body ? ['', body.replace(/^\s*\n/, '')] : [];
+  // 後続と詰まらないよう空行を1つ入れる
+  if (after.length && after[0].trim() !== '') mid.push('');
+  return [...before, ...mid, ...after].join('\n');
+}
+
+/** 註（ブロック・ID 行・コメント）を除いた本文を返す。註がなければ null */
+export function removeAnnotation(text: string, id: string): string | null {
+  const a = parseNote(text).annotations.find(x => x.id === id);
+  if (!a) return null;
+  const lines = text.split('\n');
+  let end = a.endLine + 1;
+  while (end < lines.length && lines[end].trim() === '') end++;
+  let start = a.startLine;
+  // 末尾の註なら、直前の空行も詰める
+  if (end >= lines.length) {
+    while (start > 0 && lines[start - 1].trim() === '') start--;
+  }
+  const out = [...lines.slice(0, start), ...lines.slice(end)].join('\n');
+  return out.endsWith('\n') ? out : `${out}\n`;
 }

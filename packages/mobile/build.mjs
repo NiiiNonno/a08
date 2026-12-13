@@ -3,6 +3,7 @@
  *   index.html      bookmarklet を登録するページ
  *   page.js         bookmarklet が読み込む、ページの側（ハイライト・選択・タップ）
  *   sheet.html/.js  入力欄と註の表示（ページとは別オリジンの iframe。保存もここ）
+ *   login.html/.js  ログイン（小さなウィンドウで開き、鍵をシートへ渡す）
  *
  * OBSIDIANNOT_OUT で出力先、OBSIDIANNOT_SHADOW=open で UI の Shadow DOM を open にできる（自動テスト用）
  */
@@ -18,6 +19,7 @@ await build({
   entryPoints: {
     page: `${here}src/page/main.ts`,
     sheet: `${here}src/sheet/main.ts`,
+    login: `${here}src/login/main.ts`,
   },
   outdir: out,
   bundle: true,
@@ -30,4 +32,4 @@ await build({
   logLevel: 'info',
 });
 
-for (const f of ['index.html', 'sheet.html']) await cp(`${here}static/${f}`, `${out}${f}`);
+for (const f of ['index.html', 'sheet.html', 'login.html']) await cp(`${here}static/${f}`, `${out}${f}`);

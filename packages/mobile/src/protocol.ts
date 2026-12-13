@@ -40,6 +40,8 @@ export type HighlightStyles = {
   css: string;
   /** スタイルのタグの数（重なりの順を決める） */
   tagCount: number;
+  /** Obsidian のテーマの色で UI の変数を上書きする CSS（:host 向け。なければ空） */
+  ui?: string;
 };
 
 export type OpenResult = {
@@ -79,8 +81,10 @@ export type SheetSize = 'small' | 'full';
 /** シート → ページの通知 */
 export type Notice =
   | { type: 'ready'; v: number }
-  /** 註が増えた・変わった・消えた */
-  | { type: 'changed'; annotations: PageAnnotation[] }
+  /** 註が増えた・変わった・消えた（スタイルが変わったら styles も） */
+  | { type: 'changed'; annotations: PageAnnotation[]; styles?: HighlightStyles }
+  /** 同期の様子（送っていない操作がある・ログインしていない、を右下のボタンに小さく出す） */
+  | { type: 'sync'; pending: number; loggedIn: boolean }
   /** シートの状態。height は見せる高さ（px、閉じていれば 0） */
   | { type: 'sheet'; mode: SheetMode; height: number }
   /** その註までスクロールして強調する */

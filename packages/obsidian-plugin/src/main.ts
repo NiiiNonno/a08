@@ -203,6 +203,7 @@ export default class ObsidiannotPlugin extends Plugin {
           this.appearanceCache = null;
           this.server.broadcast('themeChanged', { theme: this.theme() });
         }
+        if (!first) this.saveThemeSnapshot();
       }, 2000),
     );
 
@@ -237,17 +238,47 @@ export default class ObsidiannotPlugin extends Plugin {
       this.localPanel.adopt();
       this.local.pdf.attachAll();
       await this.startServer();
+      this.saveThemeSnapshot();
     });
 
     this.registerEvent(
       this.app.workspace.on('css-change', () => {
         this.appearanceCache = null;
         this.server?.broadcast('themeChanged', { theme: this.theme() });
+        this.saveThemeSnapshot();
       }),
     );
   }
 
+  private themeTimer: number | undefined;
+
+  /**
+   * 今のテーマの色（明るい・暗いのうち今のほう）を、プラグインのフォルダの theme.json に書く。
+   * モバイル版（WebDAV で vault を読む）は、これを読んでシートの色を合わせる。変わったときだけ書く
+   */
+  saveThemeSnapshot() {
+    window.clearTimeout(this.themeTimer);
+    this.themeTimer = window.setTimeout(async () => {
+      const dir = this.manifest.dir;
+      if (!dir) return;
+      const path = `${dir}/theme.json`;
+      const { dark, vars } = this.theme();
+      const adapter = this.app.vault.adapter;
+      let snap: { light?: Record<string, string>; dark?: Record<string, string> } = {};
+      try {
+        if (await adapter.exists(path)) snap = JSON.parse(await adapter.read(path));
+      } catch {
+        snap = {};
+      }
+      const key = dark ? 'dark' : 'light';
+      if (JSON.stringify(snap[key]) === JSON.stringify(vars)) return;
+      snap[key] = vars;
+      await adapter.write(path, `${JSON.stringify(snap, null, 1)}\n`);
+    }, 1500);
+  }
+
   async onunload() {
+    window.clearTimeout(this.themeTimer);
     this.localStyleEl?.remove();
     for (const name of Array.from(CSS.highlights?.keys() ?? [])) if (name.startsWith('obsidiannot-')) CSS.highlights.delete(name);
     await this.server?.stop();

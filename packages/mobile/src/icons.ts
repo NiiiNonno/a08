@@ -1,14 +1,17 @@
 /** lucide のアイコン（ISC License）。拡張版と同じ名前で使う */
-import { ArrowLeft, Check, Cloud, List, LogOut, Menu, MessageSquareQuote, Star, Trash2, X, createElement } from 'lucide';
+import { ArrowLeft, Check, Cloud, CloudOff, List, LogIn, LogOut, Menu, MessageSquareQuote, RefreshCw, Star, Trash2, X, createElement } from 'lucide';
 
 const ICONS = {
   'arrow-left': ArrowLeft,
   check: Check,
   cloud: Cloud,
+  'cloud-off': CloudOff,
   list: List,
+  'log-in': LogIn,
   'log-out': LogOut,
   menu: Menu,
   'message-square-quote': MessageSquareQuote,
+  'refresh-cw': RefreshCw,
   star: Star,
   'trash-2': Trash2,
   x: X,

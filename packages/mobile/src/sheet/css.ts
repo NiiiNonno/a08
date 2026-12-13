@@ -129,10 +129,15 @@ body[data-size="full"] .editor textarea { flex: 1; }
 .card.missing .obsidiannot-quote, .card.missing .comment { opacity: .7; }
 .missing-note { font-size: 12px; color: var(--on-danger); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .comment { white-space: pre-wrap; word-break: break-word; }
-.tag { color: var(--on-accent); }
+.tag { color: var(--on-tag, var(--on-accent)); }
 .meta { display: flex; align-items: baseline; gap: 8px; font-size: 11px; line-height: 1.4; color: var(--on-faint); }
 .meta .date { opacity: .8; letter-spacing: .02em; }
 .empty { margin: 8px 0; color: var(--on-muted); }
+.notice { margin: 4px 0 8px; padding: 4px 8px 0; border: 1px solid var(--on-border); border-radius: var(--on-radius); background: var(--on-bg2); }
+.notice p { margin: 4px 0; font-size: 14px; color: var(--on-muted); }
+.notice .item { padding: 0; color: var(--on-accent); }
+.status { margin: 4px 8px 8px; font-size: 14px; color: var(--on-muted); }
+.status.error { color: var(--on-danger, #c0392b); }
 .item { width: 100%; justify-content: flex-start; padding: 0 8px; min-height: 44px; }
 .item + .item { border-top: 1px solid var(--on-border); border-radius: 0; }
 .item:disabled { color: var(--on-faint); cursor: default; }

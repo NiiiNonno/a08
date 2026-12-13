@@ -110,3 +110,16 @@ export function textFragmentUrl(
   const base = url.replace(/#.*$/, '');
   return `${base}#:~:text=${text}`;
 }
+
+/** 正規化して重複を除いた URI の一覧（フラグメントや追跡パラメータは保存しない） */
+export function dedupeUris(uris: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const u of uris) {
+    const n = normalizeUri(u);
+    if (!n || seen.has(n)) continue;
+    seen.add(n);
+    out.push(/^https?:/i.test(n) && !n.includes('web.archive.org/web/*/') ? n : u.trim());
+  }
+  return out;
+}

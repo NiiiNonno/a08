@@ -2,7 +2,7 @@
  * シート（sheet.html）。ページとは別のオリジンから配る iframe で、下から出る画面。
  *
  * - 入力欄・註の表示・一覧をここに置く。コメントとタグはページの側に渡さない
- * - 註の保存もここ（IndexedDB）
+ * - 註の保存もここ（vault の註ノートを WebDAV で読み書きする。手元の控えは IndexedDB。store.ts）
  * - 消す・書き換えるのは、ここの画面からだけ
  */
 import {
@@ -12,6 +12,7 @@ import {
   displayQuote,
   handleQuoteMoreClick,
   highlightName,
+  obsidianThemeCss,
   quoteOf,
   styleIndicesForTags,
   type Selector,
@@ -22,6 +23,7 @@ import { iconHtml } from '../icons.ts';
 import {
   HELLO,
   PROTOCOL_VERSION,
+  type HighlightStyles,
   type Notice,
   type OpenResult,
   type PageAnnotation,
@@ -36,7 +38,9 @@ import { SHEET_CSS } from './css.ts';
 import { Store, type Annotation } from './store.ts';
 
 const QUOTE_LINES = 3;
-const styles = DEFAULT_STYLES;
+const styles = () => store?.styles ?? DEFAULT_STYLES;
+/** ページに渡したスタイルの CSS（変わったときだけ送り直す） */
+let sentCss = '';
 
 /** 編輯中の註。id が null なら新しい註 */
 type Editing = {
@@ -71,15 +75,31 @@ function notify(n: Notice) {
 // ---------------------------------------------------------------- ページの側に渡す形
 
 function namesFor(a: Annotation): string[] {
-  const idx = styleIndicesForTags(styles, a.tags);
+  const idx = styleIndicesForTags(styles(), a.tags);
   return idx.length ? idx.map(i => highlightName(i)) : [highlightName('default')];
 }
 
 const toPage = (a: Annotation): PageAnnotation => ({ id: a.id, selector: a.selector, source: a.source, names: namesFor(a) });
 
+/** ページに渡すスタイルの CSS と、UI の色（変わったかを比べるため、まとめて一つの文字列にもする） */
+function currentLook() {
+  const st = styles();
+  const css = buildHighlightCss(st);
+  const ui = obsidianThemeCss(':host', store?.theme);
+  return { st, css, ui, key: `${css}\n${ui}` };
+}
+
+function stylesForPage(): HighlightStyles {
+  const { st, css, ui, key } = currentLook();
+  sentCss = key;
+  themeStyle.textContent = obsidianThemeCss(':root', store?.theme);
+  return { css, tagCount: st.tags.length, ui };
+}
+
 async function reload() {
   state.items = state.page && store ? await store.forPage(state.page) : [];
-  notify({ type: 'changed', annotations: state.items.map(toPage) });
+  const restyle = currentLook().key !== sentCss;
+  notify({ type: 'changed', annotations: state.items.map(toPage), ...(restyle ? { styles: stylesForPage() } : {}) });
   // 一部・全部を出しているなら、すぐ描き直す（編輯中は入力を消さないように触らない）
   if (state.mode === 'view' || state.mode === 'list') render();
 }
@@ -88,7 +108,9 @@ async function reload() {
 
 const style = document.createElement('style');
 style.textContent = SHEET_CSS;
-document.head.append(style);
+/** Obsidian のテーマの色（あとから上書きするので、別の style にする） */
+const themeStyle = document.createElement('style');
+document.head.append(style, themeStyle);
 document.body.innerHTML = `
 <div id="sheet">
   <header>
@@ -221,15 +243,41 @@ function render() {
       const found = state.items.filter(a => !state.missing.has(a.id)).sort((a, b) => position(a) - position(b));
       const missing = state.items.filter(a => state.missing.has(a.id));
       title.textContent = `このページの註 ${state.items.length} 件`;
-      if (!state.items.length) content.append(el('p', 'empty', '文字列を選んで「註」か「照」を押すと、ここに並びます。'));
+      if (store && !store.status().loggedIn) {
+        // ログインしていなければ、vault の註は読めない。この端末のこのサイトで付けた註だけが出る
+        const box = el('div', 'notice');
+        box.append(
+          el('p', '', 'ログインしていないので、vault の註を読めません。ここで付けた註は、ログインすると vault に送ります。'),
+          button('b-login item', 'ログイン', 'log-in', 'ログイン'),
+        );
+        content.append(box);
+      } else if (!state.items.length) content.append(el('p', 'empty', '文字列を選んで「註」か「照」を押すと、ここに並びます。'));
       for (const a of [...found, ...missing]) content.append(card(a));
       break;
     }
     case 'menu': {
       title.textContent = 'メニュー';
-      const cloud = button('b-cloud item', 'クラウドストレージ', 'cloud', 'クラウドストレージ（まだ使えません）');
-      cloud.disabled = true;
-      content.append(cloud, button('b-quit item', '黒曜伝を終了', 'log-out', '黒曜伝を終了'));
+      const st = store?.status();
+      if (st?.loggedIn) {
+        const line = st.error
+          ? `同期できません: ${st.error}`
+          : st.syncing
+            ? '同期しています…'
+            : st.pending
+              ? `送っていない操作が ${st.pending} 件あります`
+              : '同期済み';
+        content.append(
+          el('p', st.error ? 'status error' : 'status', line),
+          button('b-sync item', '今すぐ同期', 'refresh-cw', '今すぐ同期'),
+          button('b-logout item', 'ログアウト', 'cloud-off', 'ログアウト'),
+        );
+      } else {
+        content.append(
+          el('p', 'status', st?.pending ? `ログインしていません。送っていない操作が ${st.pending} 件あります` : 'ログインしていません。註はこの端末のこのサイトにだけ残ります'),
+          button('b-login item', 'ログイン', 'log-in', 'ログイン'),
+        );
+      }
+      content.append(button('b-quit item', '黒曜伝を終了', 'log-out', '黒曜伝を終了'));
       break;
     }
     case 'closed':
@@ -276,6 +324,8 @@ function go(mode: SheetMode, size: SheetSize = 'small') {
   const leavingNew = state.mode === 'edit' && state.edit?.id === null && mode !== 'edit';
   if (leavingNew) notify({ type: 'draft', selector: null });
   if (mode !== 'edit') state.edit = null;
+  // 閉じていたのを開くときは、サーバー側の変更がないか見る
+  if (state.mode === 'closed' && (mode === 'list' || mode === 'view')) void poll();
   state.mode = mode;
   state.size = mode === 'view' || mode === 'closed' ? 'small' : size;
   hideDialog();
@@ -342,7 +392,9 @@ async function save() {
   const text = editText();
   try {
     if (e.id) {
-      await store.update(e.id, text);
+      const a = state.items.find(x => x.id === e.id);
+      if (!a) throw new Error('註が見つかりません');
+      await store.update(a, text);
       await reload();
       leaveEdit('save');
     } else {
@@ -358,8 +410,9 @@ async function save() {
 
 async function remove() {
   const e = state.edit;
-  if (!store || !e?.id) return;
-  await store.remove(e.id);
+  const a = state.items.find(x => x.id === e?.id);
+  if (!store || !e?.id || !a) return;
+  await store.remove(a);
   state.viewIds = state.viewIds.filter(x => x !== e.id);
   await reload();
   notify({ type: 'toast', text: '註を削除しました' });
@@ -404,6 +457,13 @@ content.addEventListener('click', e => {
   const b = t.closest('button');
   if (b) {
     if (b.classList.contains('b-quit')) return notify({ type: 'quit' });
+    if (b.classList.contains('b-login')) return startLogin();
+    if (b.classList.contains('b-logout')) {
+      void store?.logout();
+      notify({ type: 'toast', text: 'このサイトからログアウトしました' });
+      return;
+    }
+    if (b.classList.contains('b-sync')) return void store?.sync(true);
     if (b.classList.contains('b-save')) return void save();
     if (b.classList.contains('b-delete') && state.edit) {
       state.edit.original = editText();
@@ -506,12 +566,14 @@ async function handle(r: Request): Promise<unknown> {
       store.check(page);
       const moved = state.page?.url !== page.url;
       state.page = page;
+      await store.whenReady();
       state.items = await store.forPage(page);
+      void store.sync();
       // 編輯中なら、そのまま続けられるようにする（保存先は編輯を始めたページ）
       if (moved && state.mode !== 'closed' && state.mode !== 'edit') go('closed');
       return {
         annotations: state.items.map(toPage),
-        styles: { css: buildHighlightCss(styles), tagCount: styles.tags.length },
+        styles: stylesForPage(),
         ignoreSelectors: DEFAULT_IGNORE_SELECTORS,
       } satisfies OpenResult;
     }
@@ -571,6 +633,12 @@ addEventListener('message', (e: MessageEvent) => {
   if (!p || e.origin === 'null') return;
   port = p;
   store = new Store(e.origin);
+  store.onChange = () => void reload();
+  store.onStatus = st => {
+    notify({ type: 'sync', pending: st.pending, loggedIn: st.loggedIn });
+    if (state.mode === 'menu') render();
+  };
+  void store.whenReady().then(() => store && store.onStatus(store.status()));
   p.onmessage = async (m: MessageEvent<Request>) => {
     const r = m.data;
     if (!r || typeof r.id !== 'number') return;
@@ -583,4 +651,56 @@ addEventListener('message', (e: MessageEvent) => {
     p.postMessage(reply);
   };
   notify({ type: 'ready', v: PROTOCOL_VERSION });
+});
+
+// ---------------------------------------------------------------- サーバー側の変更の取り込み
+
+/** 開いているあいだ、このページのノートの版を確かめる間隔 */
+const POLL_MS = 15_000;
+let polling = false;
+
+/** このページのノートが変わっていれば読み直し、一覧の取り直し（間隔つき）もする */
+async function poll(force = false) {
+  if (!store || !state.page || polling || document.visibilityState !== 'visible') return;
+  polling = true;
+  try {
+    if (await store.refreshPage(state.page)) await reload();
+    await store.sync(force);
+  } finally {
+    polling = false;
+  }
+}
+setInterval(() => void poll(), POLL_MS);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') void poll(true);
+});
+
+// ---------------------------------------------------------------- ログイン（docs/sync.md「ログイン」）
+
+/**
+ * login.html を小さなウィンドウで開く。そこ（直接開いたときの保存領域）に鍵があれば、聞かずにこちらへ渡してくれる。
+ * 鍵は postMessage で、このシートと同じオリジンからだけ受け取る
+ */
+let loginWin: Window | null = null;
+const LOGIN_MESSAGE = 'obsidiannot-login';
+
+function startLogin() {
+  loginWin = window.open(new URL('login.html', location.href).href, 'obsidiannot-login', 'popup,width=440,height=600');
+  if (!loginWin) notify({ type: 'toast', text: 'ログインの画面を開けませんでした（ポップアップを許してください）', error: true });
+}
+
+addEventListener('message', (e: MessageEvent) => {
+  if (!loginWin || e.source !== loginWin || e.origin !== location.origin) return;
+  const d = e.data as { type?: unknown; cred?: { base?: unknown; user?: unknown; pass?: unknown } };
+  if (d?.type !== LOGIN_MESSAGE || !d.cred) return;
+  const { base, user, pass } = d.cred;
+  if (typeof base !== 'string' || typeof user !== 'string' || typeof pass !== 'string') return;
+  loginWin = null;
+  void store
+    ?.login({ base, user, pass })
+    .then(() => {
+      const st = store?.status();
+      notify({ type: 'toast', text: st?.error ? `同期できません: ${st.error}` : 'ログインしました', error: !!st?.error });
+      return reload();
+    });
 });

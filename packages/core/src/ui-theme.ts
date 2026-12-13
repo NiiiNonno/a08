@@ -41,3 +41,53 @@ ${selector} {
 }
 `;
 }
+
+/** Obsidian のテーマの色（プラグインが theme.json に書く。明るい・暗いのそれぞれ、最後に使ったときのもの） */
+export type ObsidianThemeSnapshot = { light?: Record<string, string>; dark?: Record<string, string> };
+
+/** 黒曜伝の UI の変数 ← Obsidian の CSS 変数 */
+const OBSIDIAN_VAR_MAP: [string, string][] = [
+  ['--on-fg', '--text-normal'],
+  ['--on-muted', '--text-muted'],
+  ['--on-faint', '--text-faint'],
+  ['--on-bg', '--background-primary'],
+  ['--on-bg2', '--background-secondary'],
+  ['--on-border', '--background-modifier-border'],
+  ['--on-hover', '--background-modifier-hover'],
+  ['--on-accent', '--interactive-accent'],
+  ['--on-accent-hover', '--interactive-accent-hover'],
+  ['--on-accent-fg', '--text-on-accent'],
+  ['--on-tag', '--tag-color'],
+  // 引用の線は、Obsidian の引用（blockquote）の線の色（既定ではアクセントカラー）
+  ['--on-quote-bar', '--blockquote-border-color'],
+  ['--on-quote-bar', '--interactive-accent'],
+];
+
+/**
+ * Obsidian のテーマの色で、uiThemeCss の変数を上書きする CSS。
+ * 明るい・暗いのうち、記録のあるほうだけを、その配色のときに使う
+ */
+export function obsidianThemeCss(selector: string, theme: ObsidianThemeSnapshot | null | undefined): string {
+  if (!theme) return '';
+  const block = (vars: Record<string, string> | undefined) => {
+    if (!vars) return '';
+    const decls: string[] = [];
+    const done = new Set<string>();
+    for (const [ours, theirs] of OBSIDIAN_VAR_MAP) {
+      const v = vars[theirs];
+      // 値に CSS の区切りが入っていたら使わない（ファイルは vault にあるので、念のため）。先に書いたほうを優先
+      if (done.has(ours) || typeof v !== 'string' || !v || /[;{}<>]/.test(v)) continue;
+      decls.push(`${ours}: ${v};`);
+      done.add(ours);
+    }
+    return decls.length ? `${selector} { ${decls.join(' ')} }` : '';
+  };
+  const light = block(theme.light);
+  const dark = block(theme.dark);
+  return [
+    light && `@media (prefers-color-scheme: light) { ${light} }`,
+    dark && `@media (prefers-color-scheme: dark) { ${dark} }`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}

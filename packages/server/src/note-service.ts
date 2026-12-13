@@ -4,16 +4,17 @@
  */
 import {
   ProtocolError,
-  addToFrontmatter,
-  appendAnnotation,
   createNoteContent,
+  dedupeUris,
   ensureBlockId,
   fileNameFromTitle,
   localIsoString,
+  insertAnnotation,
   newAnnotationId,
-  newBlockId,
   normalizeUri,
   parseNote,
+  removeAnnotation,
+  replaceComment,
   type AnnotationData,
   type NoteView,
   type RequestMap,
@@ -204,21 +205,7 @@ export class NoteService {
     }
     const target = path;
     return this.withLock(target, async () => {
-      let content = await this.readNote(target);
-      if (!created) {
-        // 未登録の URI（別経路で開いた場合など）とタイトルを追加
-        const before = parseNote(content);
-        const known = new Set(before.uris.map(normalizeUri));
-        const newUris = uris.filter(u => !known.has(normalizeUri(u)));
-        content = addToFrontmatter(
-          content,
-          {
-            uris: newUris,
-            titles: newUris.length && title && !before.titles.includes(title) ? [title] : [],
-          },
-          (a, b) => normalizeUri(a) === normalizeUri(b),
-        );
-      }
+      const content = await this.readNote(target);
       const id = newAnnotationId();
       const data: AnnotationData = {
         id,
@@ -226,14 +213,9 @@ export class NoteService {
         source: params.source || uris[0] || '',
         selector: params.selector,
       };
-      // ブロック ID は照に限らず全部の註に付ける（あとからリンクで参照できるように）
-      const used = new Set(parseNote(content).annotations.map(x => x.blockId));
-      let blockId: string;
-      do blockId = newBlockId();
-      while (used.has(blockId) || content.includes(`^${blockId}`));
-      content = appendAnnotation(content, data, params.comment ?? '', blockId).text;
-      const note = await this.writeNote(target, content);
-      return { note, id, blockId };
+      const r = insertAnnotation(content, { uris, title, data, comment: params.comment, isNew: created });
+      const note = await this.writeNote(target, r.text);
+      return { note, id, blockId: r.blockId };
     });
   }
 
@@ -305,39 +287,17 @@ export class NoteService {
 
   async updateComment(path: string, id: string, comment: string): Promise<{ note: NoteView }> {
     return this.withLock(path, async () => {
-      const content = await this.readNote(path);
-      const parsed = parseNote(content);
-      const a = parsed.annotations.find(x => x.id === id);
-      if (!a) throw new ProtocolError('not_found', `註がありません: ${id}`);
-      const lines = content.split('\n');
-      const before = lines.slice(0, a.headEndLine + 1);
-      const after = lines.slice(a.endLine + 1);
-      const body = comment.replace(/\s+$/, '');
-      // カード（とブロック ID 行）とコメントの間は一行空ける（ID 行の直後に続くと ID として認識されない）
-      const mid = body ? ['', body.replace(/^\s*\n/, '')] : [];
-      // 後続と詰まらないよう空行を1つ入れる
-      if (after.length && after[0].trim() !== '') mid.push('');
-      const out = [...before, ...mid, ...after].join('\n');
+      const out = replaceComment(await this.readNote(path), id, comment);
+      if (out == null) throw new ProtocolError('not_found', `註がありません: ${id}`);
       return { note: await this.writeNote(path, out) };
     });
   }
 
   async deleteAnnotation(path: string, id: string): Promise<{ note: NoteView }> {
     return this.withLock(path, async () => {
-      const content = await this.readNote(path);
-      const parsed = parseNote(content);
-      const a = parsed.annotations.find(x => x.id === id);
-      if (!a) throw new ProtocolError('not_found', `註がありません: ${id}`);
-      const lines = content.split('\n');
-      let end = a.endLine + 1;
-      while (end < lines.length && lines[end].trim() === '') end++;
-      let start = a.startLine;
-      // 直前の空行も1つ詰める（先頭以外）
-      if (end >= lines.length) {
-        while (start > 0 && lines[start - 1].trim() === '') start--;
-      }
-      const out = [...lines.slice(0, start), ...lines.slice(end)].join('\n');
-      return { note: await this.writeNote(path, out.endsWith('\n') ? out : `${out}\n`) };
+      const out = removeAnnotation(await this.readNote(path), id);
+      if (out == null) throw new ProtocolError('not_found', `註がありません: ${id}`);
+      return { note: await this.writeNote(path, out) };
     });
   }
 
@@ -369,15 +329,4 @@ function toBase64(data: Uint8Array): string {
   return btoa(s);
 }
 
-export function dedupeUris(uris: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const u of uris) {
-    const n = normalizeUri(u);
-    if (!n || seen.has(n)) continue;
-    seen.add(n);
-    // フラグメントや追跡パラメータは保存しない
-    out.push(/^https?:/i.test(n) && !n.includes('web.archive.org/web/*/') ? n : u.trim());
-  }
-  return out;
-}
+export { dedupeUris };
