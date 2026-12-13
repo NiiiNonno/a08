@@ -105,7 +105,7 @@ iPhone の Obsidian ── Remotely Save ── WebDAV（Obsidian 用の利用�
 - タグ別のスタイルは、プラグインの設定 `.obsidian/plugins/niiinonno-a08/data.json` の `stylesYaml` から読む。
 - 版（ETag）が変わったときだけ読み直し、IndexedDB に控える。読めないときは既定のスタイル。
 - テーマの色：プラグインが、Obsidian のテーマの色（今の明るい・暗いのほう）を `.obsidian/plugins/niiinonno-a08/theme.json` に書く（変わったときだけ）。シートはそれを読み、背景・文字・アクセント・タグの色を合わせる。テーマの CSS 一式までは持ってこない。
-- 下線・打ち消し線は、どのブラウザでも `::highlight()` の `text-decoration` のまま（2026-12-13）。iOS の Safari・Chrome では線が出ないことがある。線を重ねた要素で自前で描く方法も試したが、スクロールに遅れて付いていくので見づらく、やめた。Android の Chrome で確かめてから、もう一度考える。
+- 下線・打ち消し線：iOS のブラウザ・Safari（WebKit）は `::highlight()` の `text-decoration` を描かない（WebKit の既知の問題。Android の Chrome では描く）。WebKit が直るまで、WebKit では線を、線の色を淡くした背景色（`color-mix(in srgb, 線の色 22%, transparent)`。もとから背景色があればそれ）に置き換える（core の `buildWebKitHighlightCss`）。線を重ねた要素で自前で描く方法も試したが、スクロールに遅れて付いていくので見づらく、やめた。`text-shadow` も WebKit の `::highlight()` では描かれない。
 
 ### 読む
 

@@ -42,6 +42,11 @@ export type HighlightStyles = {
   tagCount: number;
   /** Obsidian のテーマの色で UI の変数を上書きする CSS（:host 向け。なければ空） */
   ui?: string;
+  /**
+   * WebKit（iOS のブラウザ・Safari）向けの css。WebKit は ::highlight() の下線・打ち消し線を描かないので、
+   * 線を、線の色を淡くした背景色に置き換えたもの（WebKit が直るまでの代わり）
+   */
+  cssWebKit?: string;
 };
 
 export type OpenResult = {

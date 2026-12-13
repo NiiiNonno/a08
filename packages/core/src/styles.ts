@@ -295,3 +295,35 @@ function decorationOf(d: StyleDecl, kind: 'underline' | 'line-through'): Underli
   const off = d['text-underline-offset']?.trim();
   return { style, thickness, color, offset: off && isLength(off) ? off : null };
 }
+
+const LINE_KEYS = new Set([
+  'text-decoration',
+  'text-decoration-line',
+  'text-decoration-style',
+  'text-decoration-color',
+  'text-decoration-thickness',
+  'text-underline-offset',
+]);
+/** 線の色を背景にするときの濃さ（%。線の色はふつう濃いので、淡くする） */
+const LINE_AS_BACKGROUND = 22;
+
+/** 線（下線・打ち消し線）を、線の色を淡くした背景色に置き換える。もとから背景色があれば、それを使う */
+export function lineToBackground(d: StyleDecl): StyleDecl {
+  const line = underlineOf(d) ?? lineThroughOf(d);
+  if (!line) return d;
+  const out = Object.fromEntries(Object.entries(d).filter(([k]) => !LINE_KEYS.has(k))) as StyleDecl;
+  if (!out['background-color']) {
+    const c = line.color && line.color.toLowerCase() !== 'currentcolor' ? line.color : null;
+    out['background-color'] = c ? `color-mix(in srgb, ${c} ${LINE_AS_BACKGROUND}%, transparent)` : 'rgba(128, 128, 128, 0.2)';
+  }
+  return out;
+}
+
+/**
+ * WebKit（iOS のブラウザ・Safari）向けの ::highlight() の CSS。
+ * WebKit は ::highlight() の下線・打ち消し線を描かないので、線を背景色で代える（WebKit が直るまでの代わり）
+ */
+export function buildWebKitHighlightCss(config: StyleConfig): string {
+  const sub = (h: HighlightStyle): HighlightStyle => ({ ...h, light: lineToBackground(h.light), dark: h.dark && lineToBackground(h.dark) });
+  return buildHighlightCss({ default: sub(config.default), tags: config.tags.map(t => ({ ...t, style: sub(t.style) })) });
+}

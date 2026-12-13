@@ -102,3 +102,20 @@ describe('lineThroughOf', () => {
     expect(lineThroughOf({ 'background-color': 'yellow' })).toBeNull();
   });
 });
+
+describe('buildWebKitHighlightCss', () => {
+  it('replaces lines with a light background in the line color', async () => {
+    const { buildWebKitHighlightCss, lineToBackground, parseStyleConfig } = await import('../src/styles.ts');
+    expect(lineToBackground({ 'text-decoration': 'underline wavy 1.5px #d93025', 'text-underline-offset': '3px' })).toEqual({
+      'background-color': 'color-mix(in srgb, #d93025 22%, transparent)',
+    });
+    // 背景色があれば、それだけ残す
+    expect(lineToBackground({ 'background-color': 'yellow', 'text-decoration': 'line-through red' })).toEqual({ 'background-color': 'yellow' });
+    // 線がなければそのまま
+    expect(lineToBackground({ color: 'red' })).toEqual({ color: 'red' });
+    const { config } = parseStyleConfig('tags:\n  定義:\n    light: { text-decoration: "underline 2px #2f6fde" }\n');
+    const css = buildWebKitHighlightCss(config);
+    expect(css).toContain('::highlight(obsidiannot-t0) { background-color: color-mix(in srgb, #2f6fde 22%, transparent); }');
+    expect(css).not.toContain('text-decoration');
+  });
+});

@@ -191,9 +191,12 @@ function start(base: string): () => void {
   const uiStyle = document.createElement('style');
   shadow.append(uiStyle);
 
+  /** WebKit（iOS のブラウザ・Safari）は ::highlight() の下線・打ち消し線を描かないので、背景色で代えた CSS を使う */
+  const webKit = /AppleWebKit/i.test(navigator.userAgent) && !/\b(Chrome|Chromium|Edg|OPR)\//.test(navigator.userAgent);
+
   function applyStyles(styles: HighlightStyles) {
     uiStyle.textContent = styles.ui ?? '';
-    sheet.replaceSync(styles.css);
+    sheet.replaceSync(webKit && styles.cssWebKit ? styles.cssWebKit : styles.css);
     if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }
 

@@ -8,6 +8,7 @@
 import {
   DEFAULT_STYLES,
   buildHighlightCss,
+  buildWebKitHighlightCss,
   clampQuote,
   displayQuote,
   handleQuoteMoreClick,
@@ -93,7 +94,7 @@ function stylesForPage(): HighlightStyles {
   const { st, css, ui, key } = currentLook();
   sentCss = key;
   themeStyle.textContent = obsidianThemeCss(':root', store?.theme);
-  return { css, tagCount: st.tags.length, ui };
+  return { css, tagCount: st.tags.length, ui, cssWebKit: buildWebKitHighlightCss(st) };
 }
 
 async function reload() {
