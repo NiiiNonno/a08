@@ -226,7 +226,7 @@ shadow.innerHTML = `<style>${UI_CSS}</style>
 <div class="editor" hidden>
   <div class="quote"></div>
   <textarea placeholder="#tag  —  Ctrl+Enter ✓  /  Esc ✕"></textarea>
-  <div class="row"><span class="hint"></span><button class="b-cancel icon" data-tip="取消（Esc）">${iconHtml('x', 16)}</button><button class="b-save icon primary" data-tip="保存（Ctrl+Enter）">${iconHtml('check', 16)}</button></div>
+  <div class="row"><span class="hint"></span><button class="b-delete icon" data-tip="削除" hidden>${iconHtml('trash-2', 16)}</button><button class="b-cancel icon" data-tip="取消（Esc）">${iconHtml('x', 16)}</button><button class="b-save icon primary" data-tip="保存（Ctrl+Enter）">${iconHtml('check', 16)}</button></div>
 </div>
 <div class="markers"></div>
 <div class="toast" hidden></div>
@@ -284,6 +284,9 @@ function placeNear(el: HTMLElement, range: Range) {
 }
 
 let draft: { selector: Selector[]; quote: string } | null = null;
+/** 既にある註のコメントを編集しているとき（サイドパネルで註文をダブルクリックして開く） */
+let editing: { id: string; path: string; confirmDelete: boolean } | null = null;
+const deleteBtn = $<HTMLButtonElement>('.b-delete');
 
 function hideAdder() {
   adder.hidden = true;
@@ -304,6 +307,7 @@ function openEditor() {
     showToast('註をつける文字列を選択してください', true);
     return;
   }
+  closeEditor();
   draft = { selector: cap.selector, quote: cap.quote };
   mountHost();
   hideAdder();
@@ -318,6 +322,93 @@ function openEditor() {
 function closeEditor() {
   editor.hidden = true;
   draft = null;
+  editing = null;
+  deleteBtn.hidden = true;
+  deleteBtn.classList.remove('confirm');
+}
+
+function noteName(path: string): string {
+  return path.split('/').pop()!.replace(/\.md$/, '');
+}
+
+/**
+ * 既にある註のコメントを、新しく註をつけるときと同じ入力欄で編集する。
+ * 註のハイライトまでスクロールし、そのそばに出す（ページで見つからない註は画面の上のほうに出す）
+ */
+function openEditFor(id: string): boolean {
+  const note = state.note;
+  const a = note?.annotations.find(x => x.id === id);
+  if (!note || !a) {
+    showToast('註が見つかりません', true);
+    return false;
+  }
+  closeEditor();
+  editing = { id, path: note.path, confirmDelete: false };
+  mountHost();
+  hideAdder();
+  const q = displayQuote(quoteOf(a));
+  $<HTMLDivElement>('.quote').textContent = q.length > 160 ? `${q.slice(0, 160)}…` : q;
+  $<HTMLSpanElement>('.hint').textContent = noteName(note.path);
+  deleteBtn.hidden = false;
+  textarea.value = a.comment;
+  const range = state.anchors.get(id)?.ranges[0];
+  const place = () => {
+    if (editing?.id !== id) return;
+    if (range && range.startContainer.isConnected) placeNear(editor, range);
+    else placeTop(editor);
+  };
+  if (range) {
+    scrollToRange(range);
+    focusAnnotation(id, false);
+  }
+  place();
+  // スクロールし終えた所で置き直す（内側のスクロール領域で動いたときも合うように）
+  setTimeout(place, 450);
+  textarea.focus({ preventScroll: true });
+  textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  return true;
+}
+
+/** 範囲のない註の入力欄は、画面の上のほうの真ん中に出す */
+function placeTop(el: HTMLElement) {
+  el.hidden = false;
+  const w = el.offsetWidth;
+  el.style.left = `${scrollX + Math.max(8, (document.documentElement.clientWidth - w) / 2)}px`;
+  el.style.top = `${scrollY + 80}px`;
+}
+
+async function saveEdit(comment: string): Promise<boolean> {
+  const e = editing;
+  if (!e) return false;
+  try {
+    const { note } = await rpc('updateComment', { path: e.path, id: e.id, comment });
+    setNote(note);
+    showToast('保存しました');
+    return true;
+  } catch (err) {
+    showToast(`保存できません: ${err instanceof Error ? err.message : err}`, true);
+    return false;
+  }
+}
+
+/** 削除は、二度押しで確かめる */
+async function deleteEditing() {
+  const e = editing;
+  if (!e) return;
+  if (!e.confirmDelete) {
+    e.confirmDelete = true;
+    deleteBtn.classList.add('confirm');
+    $<HTMLSpanElement>('.hint').textContent = 'もう一度押すと削除します';
+    return;
+  }
+  try {
+    const { note } = await rpc('deleteAnnotation', { path: e.path, id: e.id });
+    closeEditor();
+    setNote(note);
+    showToast('削除しました');
+  } catch (err) {
+    showToast(`削除できません: ${err instanceof Error ? err.message : err}`, true);
+  }
 }
 
 async function save(selector: Selector[], comment: string, shou = false) {
@@ -393,7 +484,12 @@ $<HTMLButtonElement>('.b-shou').addEventListener('click', async () => {
   }
 });
 $<HTMLButtonElement>('.b-cancel').addEventListener('click', () => closeEditor());
+deleteBtn.addEventListener('click', () => void deleteEditing());
 $<HTMLButtonElement>('.b-save').addEventListener('click', async () => {
+  if (editing) {
+    if (await saveEdit(textarea.value)) closeEditor();
+    return;
+  }
   if (!draft) return;
   const d = draft;
   if (await save(d.selector, textarea.value)) {
@@ -679,6 +775,9 @@ function onMessage(msg: ContentMessage, _sender: chrome.runtime.MessageSender, s
       return false;
     case 'annotateSelection':
       openEditor();
+      return false;
+    case 'editAnnotation':
+      sendResponse(openEditFor(msg.id));
       return false;
     case 'hoverAnnotation':
       // ハイライトを強めるだけで、スクロールはしない（スクロールはカードのクリックで）

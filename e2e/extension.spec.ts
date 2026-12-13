@@ -683,3 +683,62 @@ test('サイドパネルから空のノートを作って編集し、削除で�
   await page.close();
   await panel.close();
 });
+
+test('サイドパネルで註文をダブルクリックすると、ページの入力欄で編集・削除できる（issue #1）', async () => {
+  const page = await context.newPage();
+  await page.goto(`${base}/article.html`);
+  await selectText(page, 'a set of selectors');
+  const host = page.locator('obsidiannot-ui');
+  await host.locator('.b-annotate').click();
+  await host.locator('textarea').fill('ダブルクリックで直す');
+  await host.locator('textarea').press('Control+Enter');
+  await expect(host.locator('.toast')).toHaveText('保存しました');
+  const idOf = async () => {
+    for (const f of await noteFiles()) {
+      const text = await readFile(join(vault, 'obsidiannot', f), 'utf8');
+      const hit = parseNote(text).annotations.find(
+        a => a.selector.some(s => s.type === 'TextQuoteSelector' && s.exact === 'a set of selectors'),
+      );
+      if (hit) return hit;
+    }
+  };
+  const id = (await idOf())!.id;
+
+  const tabId = await tabIdOf(page.url());
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extId}/sidepanel.html?tab=${tabId}`);
+  await expect(panel.locator('#view')).toContainText('ダブルクリックで直す');
+
+  // 註文をダブルクリック → ページに、新しく註をつけるときと同じ入力欄が、今のコメント入りで出る
+  await panel.locator('#view').getByText('ダブルクリックで直す').dblclick();
+  await expect(host.locator('.editor')).toBeVisible();
+  await expect(host.locator('.editor .quote')).toHaveText('a set of selectors');
+  await expect(host.locator('textarea')).toHaveValue('ダブルクリックで直す');
+  await expect(host.locator('.b-delete')).toBeVisible();
+  await host.locator('textarea').fill('直した #疑問');
+  await host.locator('textarea').press('Control+Enter');
+  await expect(host.locator('.toast')).toHaveText('保存しました');
+  await expect(host.locator('.editor')).toBeHidden();
+  expect((await idOf())?.comment).toBe('直した #疑問');
+  await expect(panel.locator('#view')).toContainText('直した');
+
+  // カードのダブルクリックでも開く。削除は二度押し
+  await panel.locator('.obsidiannot-card', { hasText: 'a set of selectors' }).dblclick();
+  await expect(host.locator('textarea')).toHaveValue('直した #疑問');
+  await host.locator('.b-delete').click();
+  await expect(host.locator('.hint')).toHaveText('もう一度押すと削除します');
+  expect(await idOf()).toBeTruthy();
+  await host.locator('.b-delete').click();
+  await expect(host.locator('.toast')).toHaveText('削除しました');
+  await expect.poll(async () => (await idOf())?.id ?? null).toBeNull();
+  await expect(panel.locator('#view')).not.toContainText('直した');
+  expect(id).toBeTruthy();
+
+  // 新しく註をつけるときは、削除のボタンを出さない
+  await selectText(page, 'approximate matching');
+  await host.locator('.b-annotate').click();
+  await expect(host.locator('.b-delete')).toBeHidden();
+  await host.locator('textarea').press('Escape');
+  await page.close();
+  await panel.close();
+});

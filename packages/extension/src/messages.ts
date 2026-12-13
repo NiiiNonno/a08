@@ -73,6 +73,8 @@ export type ContentMessage =
   | { kind: 'pageInfo' }
   | { kind: 'scrollTo'; id: string; flash?: boolean }
   | { kind: 'annotateSelection' }
+  /** 既にある註のコメントを、ページの入力欄で編集する（サイドパネルで註文をダブルクリック） */
+  | { kind: 'editAnnotation'; id: string }
   | { kind: 'hoverAnnotation'; id: string | null }
   | Broadcast;
 

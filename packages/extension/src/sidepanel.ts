@@ -489,6 +489,39 @@ viewEl.addEventListener('click', e => {
   }
 });
 
+/**
+ * 註文（カードの直後のコメント）やカードがどの註のものか。
+ * 描いた本文の一番上の段の要素から前へたどり、最初に出会ったカードの註とする。
+ * 見出し・区切り線を越えたら（コメントはそこで終わるので）註のものではない
+ */
+function annotationIdAt(target: HTMLElement): string | null {
+  const own = target.closest<HTMLElement>('.obsidiannot-card[data-annotation-id]');
+  if (own) return own.dataset.annotationId!;
+  let top: Element | null = target;
+  while (top && top.parentElement !== viewEl) top = top.parentElement;
+  for (let n = top; n; n = n.previousElementSibling) {
+    if (n instanceof HTMLElement && n.matches('.obsidiannot-card[data-annotation-id]')) return n.dataset.annotationId!;
+    const cards = n.querySelectorAll<HTMLElement>('.obsidiannot-card[data-annotation-id]');
+    if (cards.length) return cards[cards.length - 1].dataset.annotationId!;
+    if (n.matches('h1, h2, h3, h4, h5, h6, hr') || n.querySelector(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6, :scope > hr')) return null;
+  }
+  return null;
+}
+
+// 註文をダブルクリックすると、ページの入力欄（新しく註をつけるときと同じもの）で編集する
+viewEl.addEventListener('dblclick', e => {
+  const target = e.target as HTMLElement;
+  if (state.mode !== 'view' || state.tabId == null || target.closest('a, button, input, textarea')) return;
+  const id = annotationIdAt(target);
+  if (!id) return;
+  e.preventDefault();
+  // ダブルクリックで選ばれた語を外す
+  getSelection()?.removeAllRanges();
+  chrome.tabs
+    .sendMessage(state.tabId, { kind: 'editAnnotation', id } satisfies ContentMessage)
+    .catch(() => alert('ページに接続できません。ページを再読み込みしてください。'));
+});
+
 /** 註をコピーし（種類は Obsidian 側の設定に従う）、ボタンを一時的にチェックの印にする */
 async function copyFromCard(id: string, button: HTMLElement) {
   const note = state.note;

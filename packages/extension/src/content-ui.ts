@@ -31,6 +31,9 @@ button {
 button:hover { background: var(--on-hover); }
 button.primary { background: var(--on-accent); color: var(--on-accent-fg); }
 button.primary:hover { background: var(--on-accent-hover); }
+.editor .b-delete { color: var(--on-muted); }
+.editor .b-delete[hidden] { display: none; }
+.editor .b-delete.confirm { background: var(--on-danger); color: #fff; }
 .editor { width: 340px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .editor .quote {
   max-height: 5.5em;
