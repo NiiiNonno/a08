@@ -90,6 +90,10 @@ function start(base: string): () => void {
   const sheetEl = $<HTMLDivElement>('.sheet');
   const safeEl = $<HTMLDivElement>('.safe');
   const iframe = document.createElement('iframe');
+  // シートは公開の所（GitHub Pages）から来て、tailnet の内の WebDAV（100.x）を読み書きする。
+  // Chrome の Local Network Access は、よその iframe からのそれを、許しを渡さないと黙って止めるので、渡す
+  // （サイトごとに初めの一回、Chrome が聞く）。古い名前と新しい名前の両方を書く
+  iframe.allow = 'local-network-access; local-network';
   iframe.src = new URL('sheet.html', base).toString();
   iframe.title = '黒曜伝';
   $<HTMLDivElement>('.frame').append(iframe);

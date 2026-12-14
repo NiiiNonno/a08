@@ -241,6 +241,6 @@ vault の WebDAV の場所と、モバイル版用の利用者・パスワード
 
 ## 決めておくこと・確かめること
 
-- **Android の Chrome の Local Network Access**：公開のオリジン（github.io）から tailnet の内の住所（100.x）への読み書きを、Chrome が確かめる・止めることがある。iframe の中からなので、止められたら手立てを考える。
+- **Android の Chrome の Local Network Access**：公開のオリジン（github.io）から tailnet の内の住所（100.x、`100.64.0.0/10` は「ローカル」）への読み書きは、許しがないと止まる（「Failed to fetch」）。シートの iframe に `allow="local-network-access; local-network"` で許しを渡し、サイトごとに初めの一回、Chrome に聞かせる。サイトが Permissions-Policy でこれを禁じていると使えない。だめなら、シートを WebDAV と同じ所（ts.net）から配るのに戻す。
 - **Remotely Save のぶつかったときの扱い**：md を混ぜる方法があるか、入れる版で確かめる。
 - **SSD のつなぎ方**：ファイルシステム（ext4 がよい）と、起動のたびに自動でつながるか。
