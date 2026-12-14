@@ -179,13 +179,13 @@ Remotely Save はラズパイに条件付きで書かない。前の同期のあ
 
 ### ログイン（Hypothesis 式）
 
-WebDAV の場所と、モバイル版用の利用者・パスワードを、シートのオリジンの**直接開いたときの保存領域**（ファーストパーティ）に一度だけ入れ、各サイトのシートにはボタンで渡す。
+vault の WebDAV の場所と、モバイル版用の利用者・パスワードを、シートのオリジンの**直接開いたときの保存領域**（ファーストパーティ）に一度だけ入れ、各サイトのシートにはボタンで渡す。
 
 1. まだ鍵がないサイトのシートでは、選単に「ログイン」を出す（送っていない操作がたまっているときは、一部・全部の画面にも小さく出す）。
 2. 押すと、シートの置き場所の `login.html` を小さなウィンドウで開く（`window.open`）。
 3. `login.html` は、ファーストパーティの保存領域に鍵があるか見る。
    - あれば、聞かずに次へ。
-   - なければ、WebDAV の場所・利用者・パスワードを聞き、試しに一覧を取ってみて、通れば保存する。
+   - なければ、Remotely Save と同じ「同期の先の URL」と「vault 名」、利用者・パスワードを聞き、試しに一覧を取ってみて、通れば保存する。vault は Remotely Save と同じく「同期の先 / vault 名 /」（入口を Remotely Save と一つにするため）。
 4. `login.html` が、開いたシートへ `postMessage` で鍵を渡し（宛先は自分のオリジンに限る）、閉じる。
 5. シートは鍵を IndexedDB にしまい、同期を始める。
 
@@ -199,7 +199,10 @@ WebDAV の場所と、モバイル版用の利用者・パスワードを、シ�
 
 - シートと bookmarklet の登録ページ（と `login.html`）は、静的なファイルの置き場所から配る。GitHub Pages を使う（リポジトリは公開されている）。
   - GitHub Actions で `packages/mobile/dist/` を上げる。
-- 今まで試しに使っていた PC の ts.net のシートとはオリジンが変わるので、そこに貯めた試しの註は引き継がない。
+  - `https://niiinonno.github.io/a08/`。`.github/workflows/pages.yml` が、`main` の `packages/mobile`・`packages/core` が変わるたびに上げる。
+  - 置き場所には鍵も vault の場所も入れない（ログインで聞く）。
+- シートのオリジン（github.io）と WebDAV のオリジンが違うので、WebDAV は CORS の返事をする（「試作」を見る）。
+- オリジンが変わると、前のオリジンにためた「送っていない操作」と鍵は引き継がれない。移る前に同期を済ませておく。
 
 ## 本体の側の変更
 
@@ -210,12 +213,17 @@ WebDAV の場所と、モバイル版用の利用者・パスワードを、シ�
 
 ラズパイの前に、この PC を置き場所にして試す。
 
-- vault は写し `~/obsidiannot-test/`（`obsidiannot/` とプラグインの `data.json` だけ）。確かめたら本物の `~/Documents` に切り替える（その前に restic で一度控える）。
+- vault は本物の `~/Documents`（初めは写し `~/obsidiannot-test/` で確かめた）。
 - WebDAV：Apache を利用者の権限で動かす。
-  - 設定は `~/.config/obsidiannot-dav/httpd.conf`（`127.0.0.1:8091` の `/dav/`、`FileETag Digest`）。
+  - 設定は `~/.config/obsidiannot-dav/httpd.conf`（`127.0.0.1:8091`）。
+  - vault は `/dav/vaults/Documents/` の一つだけ。Remotely Save（同期の先 `/dav/vaults/`・vault 名 `Documents`）もモバイル版も、ここを読み書きする。`/dav/vaults/` の一覧に出すため、空のフォルダを置き、Alias で vault に向けている。
+  - ETag は、ふつうは大きさと時刻（Remotely Save が一覧を取るたびに vault 全体を読まないように）。モバイル版が条件付きで読み書きする `obsidiannot/` とプラグインのフォルダだけ、中身から作る `FileETag Digest`（書いた直後でも弱い ETag にならないように）。
+  - `ServerName` を外から見える名前にする（`tailscale serve` の後ろで、MOVE・COPY の Destination を自分のものと認めるため）。
+  - CORS：`/dav/vaults` に mod_headers で `Access-Control-Allow-Origin: https://niiinonno.github.io` などを足し、ETag を読ませる。下見（`OPTIONS`）は認証なしで通す（`Require method OPTIONS`）。
   - 利用者は `~/.config/obsidiannot-dav/htpasswd`。
   - systemd のユーザー単位 `obsidiannot-dav.service` で動かす。
-- 入口：`tailscale serve` で `https://niiinonno-blue.<tailnet>.ts.net/dav/` に出す。シート（`/`）と同じオリジンなので、試作のあいだは CORS が要らない。
+- 入口：`tailscale serve` で `https://niiinonno-blue.<tailnet>.ts.net/dav` を Apache へ。
+  - 初めはシートなども同じ ts.net の `/` から配っていた（同じオリジンなので CORS が要らなかった）。今は GitHub Pages から配る。
 - PC の Obsidian は、vault を手元に持っているので Remotely Save は要らない。
 - 確かめたこと（Playwright。2524 個の註ノートの写しで）：
   - ログイン（ポップアップ）。
@@ -233,6 +241,6 @@ WebDAV の場所と、モバイル版用の利用者・パスワードを、シ�
 
 ## 決めておくこと・確かめること
 
-- **CORS**：GitHub Pages に移すときに、Apache の mod_headers で足して確かめる。
+- **Android の Chrome の Local Network Access**：公開のオリジン（github.io）から tailnet の内の住所（100.x）への読み書きを、Chrome が確かめる・止めることがある。iframe の中からなので、止められたら手立てを考える。
 - **Remotely Save のぶつかったときの扱い**：md を混ぜる方法があるか、入れる版で確かめる。
 - **SSD のつなぎ方**：ファイルシステム（ext4 がよい）と、起動のたびに自動でつながるか。

@@ -1,13 +1,14 @@
 /**
  * ログイン（login.html）。シートのメニューの「ログイン」から小さなウィンドウで開く（docs/sync.md「ログイン」）。
  *
- * - 鍵（WebDAV の場所・利用者・パスワード）は、ここを直接開いたときの保存領域（ファーストパーティ）に置く
+ * - 鍵（vault の WebDAV の場所・利用者・パスワード）は、ここを直接開いたときの保存領域（ファーストパーティ）に置く
+ * - 場所は Remotely Save と同じく「同期の先の URL」と「vault 名」で聞く（vault は「同期の先 / vault 名 /」）
  * - 鍵があれば聞かずに、開いたシート（同じオリジン）へ postMessage で渡して閉じる
  * - なければ聞いて、試しに一覧を取り、通れば保存して渡す
  * - 直接開いたときは、ログアウト（鍵を消す）ができる
  */
 import { uiThemeCss } from '@a08/core';
-import { list, normalizeBase, type Credentials } from '../sheet/dav.ts';
+import { list, vaultBase, type Credentials } from '../sheet/dav.ts';
 
 const KEY = 'obsidiannot-cred';
 const LOGIN_MESSAGE = 'obsidiannot-login';
@@ -66,9 +67,10 @@ function showLoggedIn(c: Credentials) {
 function showForm() {
   document.body.innerHTML = `
 <h1>黒曜伝にログイン</h1>
-<p>vault を置いた WebDAV の場所と、モバイル版用の利用者名・パスワードを入れてください。初めの一回だけです。</p>
+<p>Remotely Save と同じ「同期の先の URL」と「vault 名」、モバイル版用の利用者名・パスワードを入れてください。初めの一回だけです。</p>
 <form>
-  <label for="base">WebDAV の場所</label><input id="base" name="base" type="url" required autocomplete="url">
+  <label for="server">同期の先の URL（WebDAV）</label><input id="server" name="server" type="url" required autocomplete="url" placeholder="https://….ts.net/dav/vaults/">
+  <label for="vault">vault 名</label><input id="vault" name="vault" required autocapitalize="off">
   <label for="user">利用者名</label><input id="user" name="user" required autocomplete="username" autocapitalize="off">
   <label for="pass">パスワード</label><input id="pass" name="pass" type="password" required autocomplete="current-password">
   <button type="submit">ログイン</button>
@@ -76,16 +78,13 @@ function showForm() {
 </form>`;
   const form = document.querySelector('form')!;
   const err = document.querySelector<HTMLParagraphElement>('.error')!;
-  const base = document.querySelector<HTMLInputElement>('#base')!;
-  // 試作では、シートと同じ所の /dav/ に置いている
-  base.value = new URL('/dav/', location.href).href;
   form.addEventListener('submit', async e => {
     e.preventDefault();
     err.hidden = true;
     const fd = new FormData(form);
     let c: Credentials;
     try {
-      c = { base: normalizeBase(String(fd.get('base'))), user: String(fd.get('user')), pass: String(fd.get('pass')) };
+      c = { base: vaultBase(String(fd.get('server')), String(fd.get('vault'))), user: String(fd.get('user')), pass: String(fd.get('pass')) };
       // 試しに vault の根の一覧を取ってみる
       await list(c, '');
     } catch (ex) {

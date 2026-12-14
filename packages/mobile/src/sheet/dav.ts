@@ -51,6 +51,16 @@ export function normalizeBase(input: string): string {
   return u.href.endsWith('/') ? u.href : `${u.href}/`;
 }
 
+/**
+ * Remotely Save と同じ書き方（同期の先の URL と vault 名）から、vault そのものの URL を作る。
+ * Remotely Save は「同期の先 / vault 名 /」に同期するので、モバイル版も同じ所を読み書きする。
+ */
+export function vaultBase(server: string, vault: string): string {
+  const name = vault.trim();
+  if (!name || name.includes('/')) throw new Error('vault 名を入れてください（/ は使えません）');
+  return normalizeBase(normalizeBase(server) + encodeURIComponent(name));
+}
+
 async function call(c: Credentials, method: string, path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('Authorization', basic(c));
